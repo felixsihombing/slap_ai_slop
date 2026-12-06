@@ -845,7 +845,7 @@ function issueList(ev){
 
 
 /* ---------- watch-only stages: 4-bit adder and calculator ---------- */
-const dm = { add4:{ a:7, b:5, done:4 }, calc:{ a:"", op:null, b:"", result:null, msg:"", A:0, B:0, sub:0, done:8, shown:false }, timer:0 };
+const dm = { add4:{ a:7, b:5, done:4 }, calc:{ a:"", op:null, b:"", result:null, msg:"", A:0, B:0, sub:0, done:8, shown:false, live:false }, timer:0 };
 function markExplored(t){ const g=state.gates[t]; if(!g.verified){ g.verified=true; g.verifiedAt=new Date().toISOString(); save(); renderLevels(); renderTask();
   const n = SPEC.filter(x=>state.gates[x.type].verified).length; if(n%3===0) toast(`You have finished ${n} stages. Press Save gates at the top to keep your work.`, 7000); } }
 function ripple(st, n, ms, after){
@@ -860,6 +860,7 @@ function chainSvg(n, A, B, sub, done, o){
   const yT = o.bars ? 108 : 0, yA = yT+44, yB = yA+58, yX = o.xor ? yB+66 : null, yF = (o.xor ? yX+56 : yB+62), fh = 76, yS = yF+fh+66;
   const yBot = yS + 76, Hh = o.bars ? yBot + 28 + 64 : yS + 70;
   const xs = state.gates.XOR.stickers.join(""), fa = state.gates.FULL_ADDER.stickers.join(""), bw = n===4 ? 100 : 76, hb = bw/2;
+  const go = o.live!==false;  // calculator: no electricity into the adders until "=" is pressed
   let g = "";
   if(o.bars){
     // keypad -> decimal-to-binary chip -> A, B and subtract bulbs
@@ -869,7 +870,7 @@ function chainSvg(n, A, B, sub, done, o){
     g += `<rect class="dbar" x="20" y="58" width="920" height="28" rx="6"/><text class="bart" x="480" y="72">Decimal → binary chip: turns the numbers you typed into rows of bulbs</text>`;
     // answer bulbs -> binary-to-decimal chip -> display
     g += `<rect class="dbar" x="20" y="${yBot}" width="920" height="28" rx="6"/><text class="bart" x="480" y="${yBot+14}">Binary → decimal chip: turns the answer bulbs back into a number</text>`;
-    const shown = done>=n && (A||B);
+    const shown = go && done>=n && (A||B);
     g += wpath(`M125 ${yBot+28} V${yBot+50}`, shown);
     g += `<rect class="ui" x="20" y="${yBot+50}" width="210" height="30" rx="6"/><text class="uit" x="125" y="${yBot+65}">Calculator display (above)</text>`;
   }
@@ -883,11 +884,11 @@ function chainSvg(n, A, B, sub, done, o){
     const yL = yX-30, xr = cx(n-1)+78, xs = 128;
     if(o.bars) g += wpath(`M${xs} 86 V${yL-10}`, sub);
     g += `<circle class="mini${sub?" on":""}" cx="${xs}" cy="${yL}" r="10"/><text class="mv" x="${xs+22}" y="${yL+14}">${sub}</text>`;
-    g += wpath(`M${xs+10} ${yL} H${xr} V${yF+fh/2} H${cx(n-1)+bw/2}`, sub);
+    g += wpath(`M${xs+10} ${yL} H${xr} V${yF+fh/2} H${cx(n-1)+bw/2}`, sub && go);
     g += `<text class="subl" x="14" y="${yL}" style="text-anchor:start">subtract</text>`;
   }
   for(let k=0;k<n;k++){
-    const i = n-1-k, x = cx(k), a = bit(A,i), b = bit(B,i), bx = b^sub, ready = i < done;
+    const i = n-1-k, x = cx(k), a = bit(A,i), b = bit(B,i), bx = b^sub, ready = go && i < done;
     g += `<text class="pl" x="${x}" y="${yA-34}">${1<<i}s</text>`;
     // inputs
     if(o.toggles){
@@ -897,15 +898,15 @@ function chainSvg(n, A, B, sub, done, o){
       if(o.bars) g += wpath(`M${x-22} 86 V${yA-10}`, a) + wpath(`M${x+22} 86 V${yB-10}`, b);
       g += miniBulb(x-22, yA, a) + miniBulb(x+22, yB, b);
     }
-    g += wpath(`M${x-22} ${yA+(o.toggles?16:12)} V${yF}`, a);
+    g += wpath(`M${x-22} ${yA+(o.toggles?16:12)} V${yF}`, a && go);
     if(o.xor){
       const w=40, h=28, tx = x+22+h/2, ty = yX-12;
-      g += wpath(`M${x+22} ${yB+12} V${yB+26} C${x+22} ${ty-6} ${x+22-h/6} ${ty-10} ${x+22-h/6} ${ty}`, b);
-      g += wpath(`M${x+22+h/6} ${yX-30} V${ty}`, sub);
+      g += wpath(`M${x+22} ${yB+12} V${yB+26} C${x+22} ${ty-6} ${x+22-h/6} ${ty-10} ${x+22-h/6} ${ty}`, b && go);
+      g += wpath(`M${x+22+h/6} ${yX-30} V${ty}`, sub && go);
       g += `<g class="comp" transform="translate(${tx},${ty}) rotate(90)">${bodySvg("XOR", w, h)}</g>`;
       g += `<text class="xl" x="${x+38}" y="${ty+(xs?w*0.3:w*0.5)}" style="text-anchor:start">XOR</text>`;
       if(xs) g += `<text class="xs" x="${x+37}" y="${ty+w*0.72}" style="text-anchor:start">${esc(xs)}</text>`;
-      g += wpath(`M${x+22} ${ty+w} V${yF}`, bx);
+      g += wpath(`M${x+22} ${ty+w} V${yF}`, bx && go);
     } else g += wpath(`M${x+22} ${yB+(o.toggles?16:12)} V${yF}`, b);
     // full adder box
     g += `<g class="fa${ready?"":" wait"}"><rect x="${x-hb}" y="${yF}" width="${bw}" height="${fh}" rx="8"/>`
@@ -922,10 +923,10 @@ function chainSvg(n, A, B, sub, done, o){
     else g += wpath(`M${x-hb} ${yF+fh/2} H${cxC} V${yS-26}`, cout);
   }
   if(!o.xor) g += `<text class="fp" x="${cx(n-1)+75}" y="${yF+fh/2-12}">carry 0</text>` + wpath(`M${cx(n-1)+75} ${yF+fh/2} H${cx(n-1)+hb}`, 0);
-  const carryOn = done>=n && c[n];
+  const carryOn = go && done>=n && c[n];
   if(o.bars) g += wpath(`M${cxC} ${yS+56} V${yBot}`, carryOn && !sub);
   g += bulbSvg(cxC, yS, carryOn ? 1 : 0, "carry") + `<text class="pl" x="${cxC}" y="${yS+48}">${o.xor&&sub?"thrown away":(1<<n)+"s"}</text>`;
-  return { svg:`<svg class="dsvg" viewBox="0 0 960 ${Hh}" role="img" aria-label="${n}-bit adder circuit">${g}</svg>`, sum: done>=n ? sum.reduce((t,v,i)=>t+(v<<i),0) + (c[n]&&!(o.xor&&sub)?1<<n:0) : null };
+  return { svg:`<svg class="dsvg" viewBox="0 0 960 ${Hh}" role="img" aria-label="${n}-bit adder circuit">${g}</svg>`, sum: go && done>=n ? sum.reduce((t,v,i)=>t+(v<<i),0) + (c[n]&&!(o.xor&&sub)?1<<n:0) : null };
 }
 function renderDemo(){
   const s = cur();
@@ -958,7 +959,7 @@ function renderAdd4(){
 }
 function renderCalc(){
   const st = dm.calc;
-  const ch = chainSvg(8, st.A, st.B, st.sub, st.done, { bars:true, xor:true, readout:true });
+  const ch = chainSvg(8, st.A, st.B, st.sub, st.done, { bars:true, xor:true, readout:true, live:st.live });
   const line1 = `${st.a||(st.op?"0":"")} ${st.op||""} ${st.b}`.trim() + (st.shown?" =":"");
   const line2 = st.msg ? "" : (st.shown && ch.sum!==null ? String(st.result) : (st.done<8 ? "…" : (st.op ? st.b||"" : st.a||"0")));
   const keys = ["7","8","9","+","4","5","6","−","1","2","3","=","C","0"];
@@ -971,7 +972,7 @@ function renderCalc(){
         <div class="keys">${keys.map(k=>`<button type="button" class="key${/[0-9]/.test(k)?"":" op"}${k==="="?" eq":""}" data-key="${k}">${k}</button>`).join("")}</div>
       </div>
       <div class="cinfo">
-        <p>Type a sum with the keys, like <b>100 + 112</b>, then press <b>=</b>. Below, watch your numbers become rows of bulbs and the answer ripple through 8 full adders, from the 1s column on the right to the 128s column on the left.</p>
+        <p>Type a sum with the keys, like <b>100 + 112</b>, then press <b>=</b>. Below, watch your numbers become rows of bulbs. Nothing flows into the full adders until you press <b>=</b>; then the answer ripples through all 8, from the 1s column on the right to the 128s column on the left. After <b>=</b>, press − (or +) to run the same two numbers the other way.</p>
         <p class="small">Each number can go up to 255, the biggest number 8 bulbs can hold (128 + 64 + 32 + 16 + 8 + 4 + 2 + 1). An answer bigger than 255 lights the extra carry bulb, worth 256. Real computers use 32 or 64 bulbs per number, so they can count into the billions.</p>
         <p class="small"><b>How minus works:</b> there is no separate subtracting circuit. The calculator turns on the “subtract” line, which makes the XOR gates flip every bit of B, and also feeds a 1 into the first carry. Adding that flipped number does the same as taking B away. The carry that spills out on the left is thrown away.</p>
       </div>
@@ -983,9 +984,10 @@ function renderCalc(){
 function calcKey(k){
   const st = dm.calc; st.msg = "";
   const num = (s) => s==="" ? 0 : parseInt(s,10);
-  if(k==="C"){ Object.assign(st,{ a:"", op:null, b:"", result:null, shown:false, A:0, B:0, sub:0, done:8 }); clearInterval(dm.timer); renderDemo(); return; }
+  if(k==="C"){ Object.assign(st,{ a:"", op:null, b:"", result:null, shown:false, live:false, A:0, B:0, sub:0, done:8 }); clearInterval(dm.timer); renderDemo(); return; }
   if(/[0-9]/.test(k)){
-    if(st.shown){ Object.assign(st,{ a:"", op:null, b:"", result:null, shown:false, B:0, sub:0 }); }
+    if(st.shown){ Object.assign(st,{ a:"", op:null, b:"", result:null, shown:false, A:0, B:0, sub:0 }); }
+    clearInterval(dm.timer); st.live = false;
     const key = st.op ? "b" : "a", nv = (st[key]==="0" ? "" : st[key]) + k;
     if(num(nv) > 255){ st.msg = "8 bulbs can only hold numbers up to 255."; renderDemo(); return; }
     st[key] = nv; st.done = 8;
@@ -993,6 +995,13 @@ function calcKey(k){
     renderDemo(); return;
   }
   if(k==="+" || k==="−"){
+    if(st.shown && st.op && k!==st.op){
+      // switching + and − after "=": run the same two numbers again with the other operation
+      if(k==="−" && st.B > st.A){ st.msg = "The answer would be below 0. This simple calculator only counts from 0 to 255."; renderDemo(); return; }
+      st.op = k; st.sub = k==="−" ? 1 : 0; st.result = st.sub ? st.A-st.B : st.A+st.B; st.live = true;
+      ripple(st, 8, 220); return;
+    }
+    clearInterval(dm.timer); st.live = false;
     if(st.shown){ if(st.result<0 || st.result>255){ st.msg = "That answer is too big to use again. Press C to start over."; renderDemo(); return; } Object.assign(st,{ a:String(st.result), A:st.result, b:"", B:0, shown:false }); }
     st.op = k; st.sub = k==="−" ? 1 : 0; st.done = 8; renderDemo(); return;
   }
@@ -1000,7 +1009,7 @@ function calcKey(k){
     if(!st.op || st.b===""){ st.msg = "Type a number, then + or −, then another number."; renderDemo(); return; }
     const A = num(st.a), B = num(st.b);
     if(st.op==="−" && B > A){ st.msg = "The answer would be below 0. This simple calculator only counts from 0 to 255."; renderDemo(); return; }
-    st.A = A; st.B = B; st.sub = st.op==="−" ? 1 : 0; st.result = st.sub ? A-B : A+B; st.shown = true;
+    st.A = A; st.B = B; st.sub = st.op==="−" ? 1 : 0; st.result = st.sub ? A-B : A+B; st.shown = true; st.live = true;
     markExplored("CALC");
     ripple(st, 8, 220);
   }
