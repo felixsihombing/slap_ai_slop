@@ -1,0 +1,1597 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>From Quartz to Computer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: workbench. Gate list on the left (step 1 at the top), graph-paper board in the middle, truth table on the right. Amber = electricity on. */
+:root{
+  --bg:#e8ebe3; --paper:#f6f7f2; --surface:#ffffff; --ink:#1d2321; --muted:#59635e; --line:#c6ccc3; --grid:#d5dbcf;
+  --accent:#2c5e8f; --accent-ink:#ffffff; --accent-soft:#dde8f3;
+  --on:#e3a100; --on-ink:#2a1d00; --on-soft:#fdf0c8; --off:#8b9590; --spark:#fffbe0;
+  --bulb:#ffd43b; --bulb-glow:rgba(255,200,40,.45); --glass:#eef1ec;
+  --good:#13875f; --bad:#b3261e; --bad-soft:#f6dcd7; --good-soft:#d8eee2;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#131715; --paper:#1a1f1d; --surface:#222926; --ink:#e3e7e0; --muted:#9ba59f; --line:#38413c; --grid:#29302c;
+  --accent:#7fb2e5; --accent-ink:#0d1a26; --accent-soft:#1f3042;
+  --on:#ffc53d; --on-ink:#2a1d00; --on-soft:#3a3016; --off:#6a7570; --spark:#fffbe0;
+  --bulb:#ffd43b; --bulb-glow:rgba(255,200,40,.35); --glass:#2c3330;
+  --good:#45cf9a; --bad:#ff8b7b; --bad-soft:#3e2420; --good-soft:#1b3a2e;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#131715; --paper:#1a1f1d; --surface:#222926; --ink:#e3e7e0; --muted:#9ba59f; --line:#38413c; --grid:#29302c;
+  --accent:#7fb2e5; --accent-ink:#0d1a26; --accent-soft:#1f3042;
+  --on:#ffc53d; --on-ink:#2a1d00; --on-soft:#3a3016; --off:#6a7570; --spark:#fffbe0;
+  --bulb:#ffd43b; --bulb-glow:rgba(255,200,40,.35); --glass:#2c3330;
+  --good:#45cf9a; --bad:#ff8b7b; --bad-soft:#3e2420; --good-soft:#1b3a2e;
+  color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:var(--bg)}
+body{color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 32px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.15}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn{border:1.5px solid var(--ink);background:var(--surface);border-radius:8px;padding:7px 14px;font-weight:600;font-size:14px}
+.btn:hover{background:var(--paper)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.ghost{border-color:var(--line)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.small{font-size:13px;color:var(--muted)}
+.mono{font-family:var(--f-mono)}
+.eyebrow{font-family:var(--f-mono);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+/* header */
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;max-width:1500px;margin:0 auto 14px;position:relative}
+.credit{position:absolute;top:0;right:0;text-align:right;color:var(--muted);font-size:12.5px;line-height:1.75;margin:0}
+.credit a{color:inherit}
+.credit a:hover{color:var(--accent)}
+@media (max-width:900px){.credit{position:static;order:-1;width:100%;text-align:left;line-height:1.5}}
+.brand h1{font-size:clamp(26px,3.4vw,38px);font-weight:800;letter-spacing:-.01em}
+.brand h1 span{color:var(--accent)}
+.brand p{margin:2px 0 0;color:var(--muted);max-width:52ch}
+.student{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted);font-weight:500}
+.field input{border:1.5px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 10px;font-size:14px;width:170px;max-width:100%}
+.field input:focus{border-color:var(--accent);outline:none}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* workbench grid */
+.wb{display:grid;grid-template-columns:230px minmax(0,1fr) 300px;grid-template-areas:"col bench tt";gap:16px;max-width:1500px;margin:0 auto;align-items:start}
+.column{grid-area:col}.bench{grid-area:bench;min-width:0}.tt{grid-area:tt;min-width:0}
+@media (max-width:1180px){.wb{grid-template-columns:220px minmax(0,1fr);grid-template-areas:"col bench" "col tt"}}
+@media (max-width:760px){.wb{grid-template-columns:minmax(0,1fr);grid-template-areas:"bench" "tt" "col"}}
+.wb.lesson{grid-template-columns:230px minmax(0,1fr);grid-template-areas:"col bench"}
+@media (max-width:1180px){.wb.lesson{grid-template-columns:220px minmax(0,1fr)}}
+@media (max-width:760px){.wb.lesson{grid-template-columns:minmax(0,1fr);grid-template-areas:"bench" "col"}}
+.wb.lesson .tt,.wb.lesson .toolbar,.wb.lesson .boardwrap,.wb.lesson .howto,.wb:not(.lesson) .lessonbox{display:none}
+.lessonbox{display:flex;flex-direction:column;gap:14px}
+.dwrap{overflow-x:auto;border:1.5px solid var(--ink);border-radius:12px;background:var(--paper)}
+.dsvg{display:block;width:100%;min-width:720px;height:auto}
+.dsvg text{font-family:var(--f-mono);fill:var(--ink);text-anchor:middle;dominant-baseline:central}
+.dsvg .comp{cursor:default}
+.dsvg .pl{font-size:11px;fill:var(--muted)}
+.dsvg .rowl{font-family:var(--f-display);font-weight:600;font-size:15px;text-anchor:start}
+.dsvg .rown{font-size:13px;fill:var(--muted);text-anchor:start}
+.dsvg .subl{font-family:var(--f-display);font-weight:600;font-size:13px}
+.dsvg .ui{fill:var(--ink)}
+.dsvg .uit{font-family:var(--f-body);font-size:12px;fill:var(--bg)}
+.dsvg .xl{font-size:12px;font-weight:600}
+.dsvg .xs{font-size:11px;font-family:var(--f-body);letter-spacing:-1px}
+.dsvg .fp{font-size:10px;fill:var(--muted)}
+.dsvg .fa rect{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+.dsvg .fa.wait rect{stroke-dasharray:5 4;stroke:var(--muted)}
+.dsvg .fal{font-weight:600;font-size:12px}
+.dsvg .fas{font-size:13px;font-family:var(--f-body)}
+.dsvg .mini{fill:var(--glass);stroke:var(--ink);stroke-width:1.8}
+.dsvg .mini.on{fill:var(--bulb);stroke:#b35c00}
+.dsvg .mv{font-size:11px;fill:var(--muted)}
+.dsvg .tog{cursor:pointer}
+.dsvg .tog rect{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+.dsvg .tog.on rect{fill:var(--on-soft);stroke:var(--on)}
+.dsvg .tog text{font-weight:600;font-size:15px}
+.dsvg .tog:focus-visible rect{stroke:var(--accent);stroke-width:3}
+.dsvg .dbar{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.dsvg .bart{font-family:var(--f-body);font-size:13px;fill:var(--ink)}
+.trybar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.bigsum{font-family:var(--f-mono);font-size:22px;margin:0}
+.calcrow{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:flex-start}
+.calc{width:250px;max-width:100%;background:var(--ink);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;flex:none}
+.cdisp{background:#d9e4c8;color:#1d2a14;border-radius:8px;padding:8px 10px;font-family:var(--f-mono);text-align:right;min-height:76px}
+.cl1{font-size:14px;opacity:.75;min-height:1.3em;overflow-wrap:anywhere}
+.cl2{font-size:28px;font-weight:600;line-height:1.2}
+.cmsg{font-family:var(--f-body);font-size:12px;text-align:left;color:#8a1d12;margin-top:4px}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.key{border:0;border-radius:8px;padding:10px 0;font-family:var(--f-mono);font-size:18px;font-weight:600;background:var(--surface);color:var(--ink)}
+.key.op{background:var(--accent-soft);color:var(--accent)}
+.key.eq{background:var(--accent);color:var(--accent-ink);grid-row:span 2}
+.key:active{transform:translateY(1px)}
+.cinfo{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.lpart{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.lpart h3{font-size:20px}
+.lpart p{margin:0;max-width:72ch}
+.explore{display:flex;flex-direction:column;gap:6px;padding:12px;border:1.5px dashed var(--line);border-radius:10px;background:var(--surface)}
+.erow{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
+.ecol{display:flex;flex-direction:column;align-items:center;gap:4px}
+.eres{display:flex;flex-direction:column;gap:2px;font-size:16px;margin-left:8px}
+.bits{font-family:var(--f-mono);font-weight:600;letter-spacing:.12em}
+.pl{font-family:var(--f-mono);font-size:12px;color:var(--muted);text-align:center}
+.lbulb{width:44px;height:64px;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+.lbulb svg{width:40px;height:46px;overflow:visible;transition:filter .2s}
+.lbulb .glass{fill:var(--glass);stroke:var(--ink);stroke-width:2;transition:fill .2s}
+.lbulb .fil{fill:none;stroke:var(--off);stroke-width:1.8}
+.lbulb .base{fill:var(--off);stroke:var(--ink);stroke-width:1.5}
+.lbulb.on .glass{fill:var(--bulb)}
+.lbulb.on .fil{stroke:#b35c00}
+.lbulb.on svg{filter:drop-shadow(0 0 6px var(--bulb-glow)) drop-shadow(0 0 12px var(--bulb-glow))}
+.lbulb .lval{font-family:var(--f-mono);font-weight:600;font-size:13px}
+.ecount{display:flex;align-items:center;gap:8px;margin-top:4px}
+.ecount .btn{min-width:44px;font-size:20px;font-weight:700;line-height:1}
+.ltable{max-width:420px}
+.ltable td.lb{letter-spacing:3px}
+.ltable td,.ltable th{text-align:center}
+.facts{display:flex;flex-wrap:wrap;gap:8px}
+.facts span{font-family:var(--f-mono);border:1.5px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px;display:flex;flex-direction:column;font-size:15px}
+.facts small{font-family:var(--f-body);font-size:11.5px;color:var(--muted)}
+.worked{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-start}
+.worked ol{margin:0;padding-left:20px;max-width:46ch}
+.sum{display:grid;grid-template-columns:44px repeat(4,44px) auto;align-items:center;justify-items:center;font-family:var(--f-mono);font-size:20px;font-weight:600;row-gap:2px}
+.sum .lab{justify-self:end;font-size:14px;color:var(--muted);padding-right:6px}
+.sum .dec{justify-self:start;font-size:14px;color:var(--muted);font-weight:400;padding-left:10px;white-space:nowrap}
+.sum .rule{grid-column:1 / -1;justify-self:start;height:2px;background:var(--ink);width:176px;margin:4px 0 4px 44px}
+.sum .carry{font-size:13px;color:var(--accent)}
+.exgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:760px}
+@media (max-width:900px){.exgrid{grid-template-columns:minmax(0,1fr)}}
+.ex{border:1.5px solid var(--line);border-radius:10px;background:var(--surface);padding:12px;min-width:0;overflow-x:auto}
+.ex.good{border-color:var(--good)}
+.ex.wrong{border-color:var(--bad)}
+.exhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:16px}
+.okmark{color:var(--good);font-weight:600;font-size:13.5px}
+.badmark{color:var(--bad);font-weight:600;font-size:13.5px}
+.lpart .btn.big{align-self:flex-start;padding:11px 22px;font-size:16px}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px}
+
+/* rock column */
+.column h2{font-size:18px}
+.column .small{margin:2px 0 10px}
+.strata{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border:1.5px solid var(--ink);border-radius:6px;overflow:hidden}
+.strata li+li{border-top:1.5px solid var(--ink)}
+.layer{display:grid;grid-template-columns:52px minmax(0,1fr);width:100%;text-align:left;border:0;padding:0;background:var(--surface);min-height:46px}
+.layer .sw{border-right:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;background:var(--paper)}
+.layer .sw svg{width:44px;height:30px;overflow:visible}
+.ico path,.ico line,.ico circle,.ico rect{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ico .fillb{fill:var(--bulb);stroke:var(--ink)}
+.ico text{font:600 9px var(--f-mono);fill:var(--ink);stroke:none;text-anchor:middle;dominant-baseline:central}
+.layer .lt{padding:5px 9px;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.layer .ln{font-weight:600;font-size:14px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.layer .ls{font-size:11.5px;color:var(--muted);font-family:var(--f-mono)}
+.layer .st{font-size:15px;letter-spacing:1px}
+.layer.cur{background:var(--accent-soft)}
+.layer.cur .ln::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.layer.locked{cursor:not-allowed}
+.layer.locked .lt{opacity:.5}
+.layer.locked .sw{opacity:.4}
+.tag{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;padding:1px 6px;border-radius:999px;border:1px solid currentColor}
+.tag.ok{color:var(--good)}
+.tag.wip{color:var(--accent)}
+.progress{margin-top:12px;font-size:13px;color:var(--muted)}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--good);border-radius:99px;transition:width .4s}
+.reset{margin-top:14px;background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font-size:12.5px}
+
+/* task card */
+.task{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;margin-bottom:12px}
+.task h2{font-size:clamp(22px,2.6vw,30px);font-weight:800}
+.task .goal{margin:4px 0 0;max-width:68ch}
+.task details{margin-top:6px;font-size:14px}
+.task summary{cursor:pointer;color:var(--accent);font-weight:600;width:max-content}
+.task .answer{margin-top:8px;background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font-size:13.5px;font-weight:500}
+.task .answer:hover{color:var(--accent)}
+.task details p{margin:4px 0 0;max-width:68ch;color:var(--muted)}
+.task .side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.stickrow{display:flex;gap:6px;align-items:center}
+.stickrow .emo{font-size:22px;line-height:1}
+.status{font-weight:600;font-size:13px;padding:3px 10px;border-radius:999px}
+.status.ok{background:var(--good-soft);color:var(--good)}
+.status.wip{background:var(--accent-soft);color:var(--accent)}
+@media (max-width:560px){.task{grid-template-columns:minmax(0,1fr)}.task .side{align-items:flex-start;flex-direction:row;flex-wrap:wrap}}
+
+/* toolbar + board */
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.palette{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.palette .lbl{font-size:13px;color:var(--muted);margin-right:2px}
+.chip{border:1.5px solid var(--ink);background:var(--surface);border-radius:8px;padding:5px 10px;font-family:var(--f-mono);font-weight:600;font-size:13px;display:inline-flex;gap:5px;align-items:center}
+.chip:hover{background:var(--accent-soft);border-color:var(--accent)}
+.chip .e{font-family:var(--f-body);font-size:13px}
+.boardwrap{border:1.5px solid var(--ink);border-radius:12px;overflow:hidden;background:var(--paper)}
+#board{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+#board text{font-family:var(--f-mono);fill:var(--ink);pointer-events:none}
+#board .gridbg{fill:url(#grid)}
+#board .gdot{fill:var(--grid)}
+#board .wire .vis,.dsvg .wire .vis{fill:none;stroke:var(--off);stroke-width:3.5;stroke-linecap:round}
+#board .wire.on .vis,.dsvg .wire.on .vis{stroke:var(--on);stroke-width:4.5}
+#board .wire .flow,.dsvg .wire .flow{fill:none;stroke:none;pointer-events:none}
+#board .wire.on .flow,.dsvg .wire.on .flow{stroke:var(--spark);stroke-width:2.6;stroke-linecap:round;stroke-dasharray:3 15;animation:flow .7s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-18}}
+#board .comp .shape,.dsvg .comp .shape{fill:var(--surface);stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
+#board .comp .stub,.dsvg .comp .stub{stroke:var(--ink);stroke-width:2}
+#board .comp.sel .shape,.dsvg .comp.sel .shape{stroke:var(--accent);stroke-width:3.5}
+#board .comp .bubble,.dsvg .comp .bubble{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+#board .comp.sel .bubble,.dsvg .comp.sel .bubble{stroke:var(--accent)}
+#board .comp .grab,.dsvg .comp .grab{fill:transparent}
+#board .slabel,.dsvg .slabel{font-weight:600;font-size:12px;text-anchor:middle;dominant-baseline:central}
+#board .bulb,.dsvg .bulb{pointer-events:none}
+#board .bulb .glow,.dsvg .bulb .glow{fill:var(--bulb-glow);opacity:0;transition:opacity .2s}
+#board .bulb.on .glow,.dsvg .bulb.on .glow{opacity:1}
+#board .bulb .glass,.dsvg .bulb .glass{fill:var(--glass);stroke:var(--ink);stroke-width:2}
+#board .bulb.on .glass,.dsvg .bulb.on .glass{fill:var(--bulb)}
+#board .bulb .fil,.dsvg .bulb .fil{fill:none;stroke:var(--off);stroke-width:1.8}
+#board .bulb.on .fil,.dsvg .bulb.on .fil{stroke:#b35c00}
+#board .bulb .base,.dsvg .bulb .base{fill:var(--off);stroke:var(--ink);stroke-width:1.5}
+#board .bulb .lv,.dsvg .bulb .lv{font-weight:600;font-size:14px;text-anchor:middle;dominant-baseline:central}
+.tbulb{display:inline-block;width:10px;height:10px;border-radius:50%;border:1.5px solid var(--muted);margin-left:5px;vertical-align:-1px;background:transparent}
+.tbulb.on{background:var(--bulb);border-color:#b35c00;box-shadow:0 0 6px var(--bulb-glow)}
+#board .wire .hit,.dsvg .wire .hit{fill:none;stroke:transparent;stroke-width:16}
+#board.edit .wire{cursor:pointer}
+#board.edit .wire:hover .vis{stroke:var(--bad);stroke-dasharray:7 5}
+#board .comp,.dsvg .comp{cursor:grab}
+#board.view .comp{cursor:default}
+#board .comp .body,.dsvg .comp .body{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+#board .comp.sel .body,.dsvg .comp.sel .body{stroke:var(--accent);stroke-width:3.5}
+#board .clabel{font-weight:600;font-size:15px;text-anchor:middle;dominant-baseline:central}
+#board .cstick{font-size:11px;letter-spacing:-1px;pointer-events:none;text-anchor:middle;dominant-baseline:central;font-family:var(--f-body)}
+#board .plabel{font-size:11px;fill:var(--muted);dominant-baseline:central}
+#board .pin{cursor:crosshair}
+#board .pin .phit{fill:transparent}
+#board .pin .pdot{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+#board .pin.on .pdot{fill:var(--on);stroke:var(--on)}
+#board .pin:hover .pdot,#board .pin.armed .pdot{stroke:var(--accent);stroke-width:3.5}
+#board .pin.armed .pdot{fill:var(--accent)}
+#board .del{cursor:pointer}
+#board .del circle{fill:var(--bad);stroke:var(--surface);stroke-width:2}
+#board .del text{fill:var(--surface);font-size:16px;font-weight:600;text-anchor:middle;dominant-baseline:central;font-family:var(--f-body)}
+#board .switch{cursor:pointer}
+#board .switch rect{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+#board .switch.on rect{fill:var(--on-soft);stroke:var(--on)}
+#board .switch .badge{fill:var(--off)}
+#board .switch.on .badge{fill:var(--on)}
+#board .switch .bv{fill:var(--on-ink);font-weight:600;font-size:15px;text-anchor:middle;dominant-baseline:central}
+#board .switch .bn{font-weight:600;font-size:17px;text-anchor:middle;dominant-baseline:central;font-family:var(--f-display)}
+#board .ioname{font-weight:600;font-size:16px;text-anchor:middle;font-family:var(--f-display)}
+#board .side-label{font-size:11px;fill:var(--muted);letter-spacing:.08em}
+#board .empty{font-size:15px;fill:var(--muted);text-anchor:middle;font-family:var(--f-body)}
+#tempWire{fill:none;stroke:var(--accent);stroke-width:3;stroke-dasharray:6 5;pointer-events:none}
+.howto{display:flex;flex-wrap:wrap;gap:4px 18px;margin:8px 2px 0;font-size:13px;color:var(--muted);padding:0;list-style:none}
+.howto b{color:var(--ink);font-weight:600}
+
+/* truth table */
+.tt h2{font-size:18px}
+.ttstat{margin:6px 0 10px;font-size:14px}
+.ttstat .score{font-family:var(--f-mono);font-weight:600}
+.issues{margin:6px 0 0;padding-left:18px;color:var(--bad);font-size:13.5px}
+.tablewrap{overflow-x:auto;border:1.5px solid var(--ink);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-family:var(--f-mono);font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:4px 7px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+thead th{font-size:11.5px;color:var(--muted);font-weight:600;background:var(--paper);vertical-align:bottom}
+thead tr.grp th{font-family:var(--f-body);text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;border-bottom:0;padding-bottom:0}
+th.sep,td.sep{border-left:1.5px solid var(--line)}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--paper)}
+tbody tr.cur{outline:2px solid var(--accent);outline-offset:-2px}
+td.ok{color:var(--good);font-weight:600}
+td.bad{color:var(--bad);font-weight:600;background:var(--bad-soft)}
+td.mean{font-family:var(--f-body);font-size:12px;color:var(--muted);text-align:left;white-space:nowrap}
+#tt.compact{font-size:11.5px}
+#tt.compact th,#tt.compact td{padding:3px 2px}
+#tt.compact thead th{font-size:10px}
+#tt.compact thead tr.grp th{font-size:9px;letter-spacing:.02em}
+#tt.compact .tbulb{width:6px;height:6px;border-width:1px;margin-left:1px;vertical-align:1px}
+#tt.compact td.mean{font-size:10px;padding-left:4px}
+.tt .btn.big{width:100%;margin-top:12px;padding:11px;font-size:16px}
+.tt .note{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(10,14,12,.55);display:flex;align-items:center;justify-content:center;z-index:50;
+  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.sheet{background:var(--paper);color:var(--ink);border:1.5px solid var(--ink);border-radius:14px;width:min(560px,100%);max-height:100%;overflow:auto;padding:20px}
+.sheet h3{font-size:22px;margin-bottom:6px}
+.sheet p{margin:6px 0}
+.sheet .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.slots{display:flex;gap:8px;margin:10px 0}
+.slot{width:56px;height:56px;border:1.5px dashed var(--line);border-radius:10px;background:var(--surface);font-size:30px;display:flex;align-items:center;justify-content:center;padding:0}
+.slot.filled{border-style:solid;border-color:var(--ink)}
+.slot.filled:hover{background:var(--bad-soft);border-color:var(--bad)}
+.sheet.wide{width:min(660px,100%)}
+.emogrid{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:3px;margin:8px 0}
+.emogrid button{font-size:clamp(13px,3.4vw,20px);border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:3px 0;line-height:1.3;min-width:0}
+.slot.lockd{position:relative;background:var(--paper)}
+.slot.lockd i{position:absolute;right:-6px;bottom:-6px;font-size:14px;font-style:normal}
+.emogrid button:hover{border-color:var(--accent);background:var(--accent-soft)}
+.inline{display:flex;gap:6px;flex-wrap:wrap}
+.inline input{border:1.5px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 10px;font-size:16px;width:150px}
+.err{color:var(--bad);font-size:13.5px;min-height:1.2em;margin:6px 0 0}
+.glist{list-style:none;padding:0;margin:10px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px;font-size:14px}
+.glist li{display:flex;gap:6px;align-items:center}
+.glist .d{width:9px;height:9px;border-radius:50%;background:var(--line);flex:none}
+.glist .d.ok{background:var(--good)}
+textarea{width:100%;min-height:160px;font-family:var(--f-mono);font-size:12px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:8px}
+.remind{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.big-num{font-family:var(--f-display);font-size:40px;font-weight:800;color:var(--good);line-height:1}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:10px;font-size:14px;z-index:60;max-width:min(90vw,520px);text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}#board .wire.on .flow{animation-duration:2.5s}}
+</style>
+
+<header class="top">
+  <p class="credit">Computational Geology (SCGL602224) - Universitas Indonesia<br>Felix M. H. Sihombing (<a href="https://www.mrg.earth" target="_blank" rel="noopener">www.mrg.earth</a>)</p>
+  <div class="brand">
+    <h1>From Quartz to <span>Computer</span></h1>
+    <p>Build the gates a tiny computer needs, stage by stage. Wire a light, build NOT and AND from switches, learn binary numbers, combine your gates into an adder, then watch them run a calculator. Check each gate against its truth table, then save your gates.</p>
+  </div>
+  <div class="student">
+    <label class="field">Your name<input id="stuName" autocomplete="name" maxlength="80" placeholder="e.g. Ana Pratiwi"></label>
+    <label class="field">Student ID<input id="stuId" maxlength="40" placeholder="e.g. 12023045"></label>
+    <div class="actions">
+      <button class="btn" id="btnImport" type="button">Load gates</button>
+      <button class="btn primary" id="btnExport" type="button">Save gates</button>
+      <input type="file" id="fileIn" accept=".json,application/json" hidden>
+    </div>
+  </div>
+</header>
+
+<main class="wb">
+  <aside class="column panel" aria-label="Gate layers">
+    <h2>Your gates</h2>
+    <p class="small">Build them in order. Each new gate is made from the ones above it.</p>
+    <ol class="strata" id="levels"></ol>
+    <div class="progress" id="progress"></div>
+    <button class="reset" id="btnReset" type="button">Start over</button>
+  </aside>
+
+  <section class="bench" aria-label="Workbench">
+    <div class="task" id="task"></div>
+    <div class="toolbar">
+      <div class="palette" id="palette"></div>
+      <button class="btn ghost" id="btnClear" type="button">Clear board</button>
+    </div>
+    <div class="boardwrap">
+      <svg id="board" viewBox="0 0 960 540" role="application" aria-label="Circuit board">
+        <defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle class="gdot" cx="10" cy="10" r="1.3"/></pattern></defs>
+        <rect class="gridbg" x="0" y="0" width="960" height="540"/>
+        <g id="layer"></g>
+        <path id="tempWire" d="" visibility="hidden"/>
+      </svg>
+    </div>
+    <div id="lesson" class="lessonbox"></div>
+    <ul class="howto" id="howto">
+      <li><b>Add a gate:</b> tap a button above the board</li>
+      <li><b>Wire:</b> drag from a dot to another dot (or tap one, then the other)</li>
+      <li><b>Remove a wire:</b> tap it</li>
+      <li><b>Remove a gate:</b> select it, then tap the red ×</li>
+      <li><b>Test:</b> flip the switches on the left and watch the bulbs</li>
+    </ul>
+  </section>
+
+  <aside class="tt panel" aria-label="Truth table">
+    <h2>Truth table</h2>
+    <div class="ttstat" id="ttStat"></div>
+    <div class="tablewrap"><table id="tt"></table></div>
+    <p class="note">Tap a row to set the switches to it. The "Yours" column is what your circuit does right now. Ticks appear when you press Check my gate.</p>
+    <button class="btn primary big" id="btnCheck" type="button">Check my gate</button>
+  </aside>
+</main>
+
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+"use strict";
+const FORMAT = "bedrock-logic.gates";
+const FORMAT_VERSION = "3.2";
+const APP_VERSION = "3.2.0";
+const STORE_KEY = "bedrock-logic-progress-v2";
+const W = 960, H = 540;
+
+/* ---------- parts for step 2 (not steps themselves) ---------- */
+const PARTS = [
+  { type:"POWER", name:"Power", label:"POWER", inputs:[], outputs:["out"], f:() => [1] },
+  { type:"SW_ON", name:"ON-switch", label:"ON-SWITCH", inputs:["in","ctrl"], outputs:["out"], f:([p,c]) => [p&c] },
+  { type:"SW_OFF", name:"OFF-switch", label:"OFF-SWITCH", inputs:["in","ctrl"], outputs:["out"], f:([p,c]) => [p&(1-c)] },
+];
+
+/* ---------- the steps, in order ---------- */
+const SPEC = [
+  { type:"WIRE", name:"Light wiring", label:"WIRE", inputs:["A"], outputs:["Y"],
+    f:([a]) => [a],
+    goal:"Your first circuit: connect switch A to bulb Y. When the switch is 1 (on), electricity flows down the wire and the bulb lights up. When the switch is 0 (off), the bulb stays dark.",
+    hint:"Drag from the dot next to switch A to the dot next to bulb Y. Then flip the switch and watch the bulb." },
+  { type:"NOT", name:"NOT", label:"NOT", inputs:["A"], outputs:["Y"], parts:true,
+    f:([a]) => [1-a],
+    goal:"Your first gate flips the signal: when A is 1, bulb Y is off. When A is 0, bulb Y is on. A gate works differently from your light wiring. There, switch A\u2019s own electricity lit the bulb. In a gate, the electricity comes from a POWER part, and A only controls a switch that lets it through. You can see it here: with A off, the bulb is still lit, so the light can\u2019t be coming from A. Build it from POWER and an OFF-SWITCH, which lets electricity from \u201cin\u201d through to \u201cout\u201d only while its \u201cctrl\u201d is 0.",
+    hint:"Wire POWER into the OFF-switch\u2019s \u201cin\u201d, switch A into its \u201cctrl\u201d, and its \u201cout\u201d to bulb Y. Watch the glowing wires: the electricity reaching the bulb comes from POWER, not from A." },
+  { type:"AND", name:"AND", label:"AND", inputs:["A","B"], outputs:["Y"], parts:true,
+    f:([a,b]) => [a&b],
+    goal:"Y is 1 only when A and B are both 1. Think of a trail that is open only if both bridges are open. An ON-SWITCH lets electricity through only while its \u201cctrl\u201d is 1.",
+    hint:"Chain two ON-switches: POWER into the first one\u2019s \u201cin\u201d, A into its \u201cctrl\u201d. Its \u201cout\u201d goes into the second one\u2019s \u201cin\u201d, with B on the second \u201cctrl\u201d. The second \u201cout\u201d goes to Y." },
+  { type:"NAND", name:"NAND", label:"NAND", inputs:["A","B"], outputs:["Y"],
+    f:([a,b]) => [1-(a&b)],
+    goal:"NAND means \u201cNOT AND\u201d: the bulb stays lit unless both A and B are 1. Build it from the AND and NOT you already made. NAND is special: you can build every other gate from NANDs alone, so real chips use lots of them.",
+    hint:"Send A and B into your AND gate, then flip its output with your NOT gate." },
+  { type:"OR", name:"OR", label:"OR", inputs:["A","B"], outputs:["Y"],
+    f:([a,b]) => [a|b],
+    goal:"Y is 1 when A is 1, or B is 1, or both.",
+    hint:"Put a NOT on each input first, then feed both flipped signals into a NAND." },
+  { type:"XOR", name:"XOR", label:"XOR", inputs:["A","B"], outputs:["Y"],
+    f:([a,b]) => [a^b],
+    goal:"Exclusive OR: Y is 1 when A and B are different, and 0 when they match. Adding numbers needs this.",
+    hint:"Y is 1 when (A OR B) is 1 AND (A NAND B) is 1. Which three gates does that need?",
+    hint2:"Add one OR, one NAND and one AND. Wire switch A into the top input of both the OR and the NAND. Wire switch B into the bottom input of both the OR and the NAND. Wire the OR\u2019s output into the AND\u2019s top input, and the NAND\u2019s output into the AND\u2019s bottom input. Wire the AND\u2019s output to bulb Y." },
+  { type:"BINARY", name:"Binary numbers", label:"BINARY", inputs:[], outputs:[], lesson:true,
+    f:() => [],
+    goal:"Before building adders, learn how computers write numbers using only 0 and 1, and how to add them. Work through the three parts below, then check your answers.",
+    hint:"Work from the right column to the left, like normal addition. When a column adds up to 2 (1 + 1), write 0 and carry 1 into the next column on the left. If a column has 1 + 1 plus a carried 1, that makes 3: write 1 and carry 1." },
+  { type:"HALF_ADDER", name:"Half adder", label:"HALF ADD", inputs:["A","B"], outputs:["S","C"],
+    f:([a,b]) => [a^b, a&b],
+    meaning:(i) => `${i[0]} + ${i[1]} = ${i[0]+i[1]}`,
+    goal:"Turn one column of your binary addition into a circuit. Add two 1-bit numbers: S is the digit you write down and C is the carry. Remember from the lesson: 1 + 1 = 10, so S = 0 and C = 1.",
+    hint:"Treat S and C as two separate small puzzles, and solve each one with a gate you already built. In the truth table, S is 1 only when A and B are different (0 + 1 or 1 + 0) and 0 when they are the same. Which gate from stage 6 does exactly that? C is 1 only when A and B are both 1. Which gate from stage 3 does that? Both gates get the same two switches, A and B.",
+    hint2:"Add one XOR and one AND. Wire switch A into the top input of both the XOR and the AND. Wire switch B into the bottom input of both the XOR and the AND. Wire the XOR\u2019s output to bulb S, and the AND\u2019s output to bulb C." },
+  { type:"FULL_ADDER", name:"Full adder", label:"FULL ADD", inputs:["A","B","Cin"], outputs:["S","Cout"],
+    f:([a,b,c]) => { const t=a+b+c; return [t&1, t>>1]; },
+    meaning:(i) => `${i[0]} + ${i[1]} + ${i[2]} = ${i[0]+i[1]+i[2]}`,
+    goal:"Add three bits: A, B and a carry-in (Cin) from the column to the right. This is the \u201c1 + 1 + 1 = 11\u201d column from your 3 + 3 exercise.",
+    hint:"Use two half adders in a row: A + B first, then add Cin to that sum. Join the two carries with an OR.",
+    hint2:"Add two half adders and one OR. Wire switch A into the first half adder\u2019s A, and switch B into its B. Wire the first half adder\u2019s S into the second half adder\u2019s A, and switch Cin into the second one\u2019s B. Wire the second half adder\u2019s S to bulb S. Wire the C of each half adder into the OR (first into the top input, second into the bottom), and the OR\u2019s output to bulb Cout." },
+  { type:"ADD2", name:"2-bit adder", label:"2-BIT ADD", inputs:["A1","A0","B1","B0"], outputs:["C","S1","S0"],
+    f:([a1,a0,b1,b0]) => { const t=(a1*2+a0)+(b1*2+b0); return [(t>>2)&1,(t>>1)&1,t&1]; },
+    meaning:(i) => { const a=i[0]*2+i[1], b=i[2]*2+i[3]; return `${a} + ${b} = ${a+b}`; },
+    goal:"The heart of a 2-bit computer: add two numbers from 0 to 3. A1 A0 is the first number, B1 B0 the second, and the answer is C S1 S0.",
+    hint:"A half adder handles the right column (A0 + B0). Its carry goes into a full adder for the left column (A1 + B1 + carry).",
+    hint2:"Add one half adder and one full adder. Wire switch A0 into the half adder\u2019s A and switch B0 into its B, then its S to bulb S0. Wire switch A1 into the full adder\u2019s A and switch B1 into its B. Wire the half adder\u2019s C into the full adder\u2019s Cin. Wire the full adder\u2019s S to bulb S1 and its Cout to bulb C." },
+  { type:"ADD4", name:"4-bit adder", label:"4-BIT ADD", inputs:[], outputs:[], demo:true, f:() => [],
+    goal:"From here on you don\u2019t build anything. Watch how your gates grow into a real calculating machine. First, four of your full adders join into a chain that can add numbers up to 15.",
+    hint:"Try 15 + 1: every column makes a carry, so you can watch it travel all the way from the right to the left." },
+  { type:"CALC", name:"Calculator", label:"CALC", inputs:[], outputs:[], demo:true, f:() => [],
+    goal:"Eight full adders and eight XOR gates make a simple calculator that adds and subtracts numbers from 0 to 255. Type a sum and watch the circuit work it out.",
+    hint:"Try 100 + 112, then 200 + 100 (the answer needs the extra carry bulb), then 9 \u2212 4 to see the XOR gates flip B." },
+];
+const BY = {};
+SPEC.forEach((s,i) => { s.level = i; BY[s.type] = s; });
+PARTS.forEach(p => { p.level = -1; p.part = true; BY[p.type] = p; });
+/* Which parts a step may use: none for WIRE, the switch parts for NOT and AND, then the student's own gates from NOT upward. */
+function allowed(t, spec){
+  const p = BY[t]; if(!p || p.lesson || p.demo || spec.lesson || spec.demo) return false;
+  if(spec.type==="WIRE") return false;
+  if(spec.parts) return !!p.part;
+  return !p.part && p.level >= 1 && p.level < spec.level;
+}
+
+/* ---------- state ---------- */
+function blankGate(){ return { circuit:{components:[], wires:[]}, verified:false, verifiedAt:null, stickers:[], answerShown:false, answers:EXERCISES.map(()=>[0,0,0,0]) }; }
+/* binary lesson exercises: [a, b], answered as 4 bulbs (8 4 2 1) */
+const EXERCISES = [[1,1],[1,5],[1,9],[3,3]];
+function fresh(){
+  const gates = {};
+  SPEC.forEach(s => gates[s.type] = blankGate());
+  return { student:{name:"", id:""}, gates, current:"WIRE" };
+}
+function load(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(!raw) return null;
+    const st = JSON.parse(raw);
+    if(!st || !st.gates) return null;
+    const base = fresh();
+    SPEC.forEach(s => { if(st.gates[s.type]) base.gates[s.type] = Object.assign(blankGate(), st.gates[s.type]); });
+    base.student = { name:String(st.student?.name||""), id:String(st.student?.id||"") };
+    if(BY[st.current] && !BY[st.current].part) base.current = st.current;
+    return base;
+  }catch(e){ return null; }
+}
+function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){} }
+
+let state = load() || fresh();
+const ui = { inputs:{}, selected:null, drag:null, wire:null, pending:null, clearArm:0 };
+
+/* ---------- helpers ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function parseEp(ep){ const i = ep.indexOf("."); return { node:ep.slice(0,i), pin:ep.slice(i+1) }; }
+function bitsOf(i,n){ const b=[]; for(let j=n-1;j>=0;j--) b.push((i>>j)&1); return b; }
+function idxOf(bits){ return bits.reduce((a,b)=>a*2+b,0); }
+function cur(){ return BY[state.current]; }
+function gate(t){ return state.gates[t||state.current]; }
+function editable(){ return true; }
+function getInputs(t){ const s=BY[t]; if(!ui.inputs[t]) ui.inputs[t]=s.inputs.map(()=>0); return ui.inputs[t]; }
+function dims(t){
+  const s=BY[t]; const n=Math.max(s.inputs.length,s.outputs.length,1);
+  if(t==="POWER") return { w:84, h:52 };
+  if(t==="SW_ON"||t==="SW_OFF") return { w:156, h:64 };
+  if(t==="NOT") return { w:120, h:80 };  // a little bigger so the stickers fit under the label
+  return { w: s.label.length>4 ? 144 : 100, h: Math.max(60, n*28+20) };
+}
+function ioY(k,n){ return Math.round(H*(k+1)/(n+1)); }
+function pinPos(circ, ep, dir){
+  const {node,pin} = parseEp(ep); const s = cur();
+  if(node==="IN"){ const k=s.inputs.indexOf(pin); return k<0?null:{x:104,y:ioY(k,s.inputs.length)}; }
+  if(node==="OUT"){ const k=s.outputs.indexOf(pin); return k<0?null:{x:W-104,y:ioY(k,s.outputs.length)}; }
+  const c = circ.components.find(c=>c.id===node); if(!c) return null;
+  const cs = BY[c.type], d = dims(c.type);
+  const list = dir==="in" ? cs.inputs : cs.outputs; const k = list.indexOf(pin); if(k<0) return null;
+  return { x: c.x + (dir==="in"?0:d.w), y: c.y + Math.round(d.h*(k+1)/(list.length+1)) };
+}
+function curve(a,b){ const dx=Math.max(40,Math.abs(b.x-a.x)/2); return `M${a.x} ${a.y} C${a.x+dx} ${a.y} ${b.x-dx} ${b.y} ${b.x} ${b.y}`; }
+
+/* ---------- gate symbols (same drawing for board and list) ---------- */
+const STUB = 12;
+function shapeOf(t, w, h){
+  // returns {body, bubble:boolean, inset(y) -> x where an input stub meets the body}
+  const x0 = STUB, N = (t==="NAND"||t==="NOT") ? 11 : 0, bw = w - x0 - N;
+  if(t==="AND"||t==="NAND"){ const r=h/2, flat=Math.max(0,bw-r);
+    return { d:`M${x0} 0 H${x0+flat} A${r} ${r} 0 0 1 ${x0+flat} ${h} H${x0} Z`, bub:N?{x:w-N/2,y:h/2}:null, inset:()=>x0 }; }
+  if(t==="OR"||t==="XOR"){ const xs = t==="XOR" ? x0+7 : x0, c = bw*0.22, bww = w - xs;
+    return { d:`M${xs} 0 Q${xs+bww*0.62} 0 ${w} ${h/2} Q${xs+bww*0.62} ${h} ${xs} ${h} Q${xs+c} ${h/2} ${xs} 0 Z`,
+      extra: t==="XOR" ? `M${x0-1} 0 Q${x0-1+c} ${h/2} ${x0-1} ${h}` : "", bub:null,
+      inset:(y)=>{ const tt=y/h; return xs + 2*tt*(1-tt)*c; } }; }
+  if(t==="YES"){ return { d:`M${x0} 4 L${w-STUB} ${h/2} L${x0} ${h-4} Z`, bub:null, inset:()=>x0, outStub:true }; }
+  if(t==="NOT"){ return { d:`M${x0} 4 L${x0+bw} ${h/2} L${x0} ${h-4} Z`, bub:{x:w-N/2,y:h/2}, inset:()=>x0 }; }
+  if(t==="MUX"){ return { d:`M${x0} 0 L${w-STUB} ${h*0.2} L${w-STUB} ${h*0.8} L${x0} ${h} Z`, bub:null, inset:()=>x0, outStub:true }; }
+  if(t==="POWER"){ return { d:`M0 0 H${w-STUB} V${h} H0 Z`, rx:10, bub:null, inset:()=>0, outStub:true }; }
+  return { d:`M${x0} 0 H${w-STUB} V${h} H${x0} Z`, rx:8, bub:null, inset:()=>x0, outStub:true };
+}
+function bodySvg(t, w, h){
+  const sh = shapeOf(t,w,h), s = BY[t];
+  let g = "";
+  s.inputs.forEach((p,k) => { const y=Math.round(h*(k+1)/(s.inputs.length+1)); g += `<line class="stub" x1="0" y1="${y}" x2="${sh.inset(y)}" y2="${y}"/>`; });
+  if(sh.outStub) s.outputs.forEach((p,k) => { const y=Math.round(h*(k+1)/(s.outputs.length+1)); g += `<line class="stub" x1="${w-STUB}" y1="${y}" x2="${w}" y2="${y}"/>`; });
+  g += sh.rx ? `<rect class="shape" x="${t==="POWER"?0:STUB}" y="0" width="${w-STUB-(t==="POWER"?0:STUB)}" height="${h}" rx="${sh.rx}"/>` : `<path class="shape" d="${sh.d}"/>`;
+  if(sh.extra) g += `<path class="shape" style="fill:none" d="${sh.extra}"/>`;
+  if(sh.bub) g += `<circle class="bubble" cx="${sh.bub.x}" cy="${sh.bub.y}" r="${(11/2)-0.5}"/>`;
+  return g;
+}
+/* small icon for the step list */
+function iconSvg(t){
+  if(t==="CALC") return `<svg class="ico" viewBox="0 0 44 30" aria-hidden="true"><rect x="12" y="1" width="20" height="28" rx="3"/><rect x="15" y="4" width="14" height="6"/><circle cx="17.5" cy="15" r="1"/><circle cx="22" cy="15" r="1"/><circle cx="26.5" cy="15" r="1"/><circle cx="17.5" cy="20" r="1"/><circle cx="22" cy="20" r="1"/><circle cx="26.5" cy="20" r="1"/><circle cx="17.5" cy="25" r="1"/><circle cx="22" cy="25" r="1"/><circle cx="26.5" cy="25" r="1"/></svg>`;
+  if(t==="BINARY") return `<svg class="ico" viewBox="0 0 44 30" aria-hidden="true"><rect x="1" y="3" width="42" height="24" rx="4"/><text x="22" y="15.5" style="font-size:10px">1010</text></svg>`;
+  if(t==="WIRE") return `<svg class="ico" viewBox="0 0 44 30" aria-hidden="true"><line x1="2" y1="15" x2="24" y2="15"/><circle class="fillb" cx="32" cy="12" r="7"/><rect x="29" y="19" width="6" height="5"/></svg>`;
+  const w=44, h=30, sh=shapeOf(t, w, h), s=BY[t];
+  let g = "";
+  s.inputs.forEach((p,k) => { const y=h*(k+1)/(s.inputs.length+1); g += `<line x1="0" y1="${y}" x2="${sh.inset(y)}" y2="${y}"/>`; });
+  g += sh.rx ? `<rect x="${STUB}" y="0" width="${w-2*STUB}" height="${h}" rx="4"/>` : `<path d="${sh.d}"/>`;
+  if(sh.extra) g += `<path d="${sh.extra}"/>`;
+  if(sh.bub) g += `<circle cx="${sh.bub.x}" cy="${sh.bub.y}" r="3.5"/>`;
+  if(sh.outStub) s.outputs.forEach((p,k)=>{ const y=h*(k+1)/(s.outputs.length+1); g += `<line x1="${w-STUB}" y1="${y}" x2="${w}" y2="${y}"/>`; });
+  if(sh.rx) g += `<text x="${w/2}" y="${h/2}">${t==="ADD2"?"+2":t==="ADD4"?"+4":"+"}</text>`;
+  return `<svg class="ico" viewBox="-1 -1 46 32" aria-hidden="true">${g}</svg>`;
+}
+
+/* ---------- simulation ---------- */
+function simulate(circ, spec, inBits){
+  const comps = {}; circ.components.forEach(c => comps[c.id]=c);
+  const drv = {}; circ.wires.forEach(w => drv[w.to]=w.from);
+  const memo = {}, visiting = new Set(); let loop = false;
+  function srcVal(ep){
+    const {node,pin} = parseEp(ep);
+    if(node==="IN"){ const k=spec.inputs.indexOf(pin); return k<0?0:(inBits[k]||0); }
+    const out = compOut(node); if(!out) return 0;
+    const k = BY[comps[node].type].outputs.indexOf(pin); return k<0?0:(out[k]||0);
+  }
+  function inVal(ep){ const s=drv[ep]; return s ? srcVal(s) : 0; }
+  function compOut(id){
+    if(memo[id]) return memo[id];
+    const c = comps[id]; if(!c || !BY[c.type]) return null;
+    if(visiting.has(id)){ loop = true; return null; }
+    visiting.add(id);
+    const cs = BY[c.type];
+    const ins = cs.inputs.map(p => inVal(id+"."+p));
+    visiting.delete(id);
+    return (memo[id] = cs.f(ins));
+  }
+  const outputs = spec.outputs.map(p => inVal("OUT."+p));
+  circ.components.forEach(c => compOut(c.id));
+  return { outputs, loop, srcVal, memo };
+}
+function evaluate(t){
+  const spec = BY[t], circ = state.gates[t].circuit, n = spec.inputs.length;
+  const rows = []; let loop = false;
+  for(let i=0;i<(1<<n);i++){
+    const bits = bitsOf(i,n), exp = spec.f(bits), r = simulate(circ, spec, bits);
+    loop = loop || r.loop;
+    rows.push({ bits, exp, got:r.outputs, ok: exp.every((v,k)=>v===r.outputs[k]) });
+  }
+  const wired = new Set(circ.wires.map(w=>w.to));
+  const openOutputs = spec.outputs.filter(p => !wired.has("OUT."+p));
+  const floating = [];
+  circ.components.forEach(c => { const cs=BY[c.type]; if(cs) cs.inputs.forEach(p => { if(!wired.has(c.id+"."+p)) floating.push({c,p}); }); });
+  const illegal = circ.components.filter(c => !allowed(c.type, spec));
+  const matches = rows.filter(r=>r.ok).length;
+  const needsParts = spec.type!=="WIRE";
+  const pass = matches===rows.length && !loop && !openOutputs.length && !floating.length && !illegal.length && (circ.components.length>0 || !needsParts);
+  return { rows, loop, openOutputs, floating, illegal, matches, pass };
+}
+/* total ON/OFF switches inside a gate once every sub-gate is opened up (like counting transistors) */
+function switchCount(t, depth){
+  if(t==="SW_ON" || t==="SW_OFF") return 1;
+  if(t==="WIRE" || t==="POWER" || !state.gates[t]) return 0;
+  if((depth||0) > 20) return 0;
+  return state.gates[t].circuit.components.reduce((a,c)=> a + (allowed(c.type, BY[t]) ? switchCount(c.type,(depth||0)+1) : 0), 0);
+}
+function builtFrom(t){
+  if(BY[t].demo) return "Explored";
+  if(BY[t].lesson) return "Lesson complete";
+  if(t==="WIRE") return "Wired";
+  const n = switchCount(t); return `Built from ${n} switch${n===1?"":"es"}`;
+}
+function unlocked(i){ return i===0 || state.gates[SPEC[i].type].verified || stageDone(SPEC[i-1].type); }
+
+/* ---------- stickers ---------- */
+const SEG = (typeof Intl!=="undefined" && Intl.Segmenter) ? new Intl.Segmenter(undefined,{granularity:"grapheme"}) : null;
+function graphemes(s){ return SEG ? Array.from(SEG.segment(s), x=>x.segment) : Array.from(s); }
+const EMOJI_RE = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+function isEmoji(g){ return EMOJI_RE.test(g) && !/[A-Za-z0-9#*]/.test(g); }
+function cleanStickers(arr){
+  return (Array.isArray(arr)?arr:[]).filter(x=>typeof x==="string").map(x=>x.trim())
+    .filter(x => x && graphemes(x).length===1 && isEmoji(x)).slice(0,3);
+}
+const PRESET = ["🪨","💎","🌋","⛰️","🏔️","🌍","🏜️","🏝️","🗻","🌊","💧","❄️","🔥","⚡","🌪️",
+  "🦕","🦖","🦴","🐚","🪸","🦀","🐙","🐢","🦈","🐋","🦋","🐝","🌵","🍀","🌻",
+  "⛏️","🔬","🧭","🧲","🔭","⚗️","🧪","🗺️","🔦","💡","🔋","🧮","🛰️","🚀","⚙️",
+  "☀️","🌙","⭐","🌈","☁️","🌧️","🌟","🎯","🎲","🎸","🎨","🏆","🔔","🎈","🧩",
+  "😎","🤓","🧠","😀","🤖","👽","🐱","🐶","🦊","🐼","🍕","🍩","🍉","🍎","☕"];
+/* answer codes: a TA gives each stage's 2-emoji code; only a fingerprint is stored here */
+const CODE_HASH = {"WIRE":"9f735f1c","NOT":"1ca3841c","AND":"4b2a312b","NAND":"18d9c456","OR":"91b72c32","XOR":"f437167","BINARY":"af36240e","HALF_ADDER":"9fc01348","FULL_ADDER":"9aa5eb4c","ADD2":"c256282d"};
+function codeHash(str){ let x=0x811c9dc5; for(const ch of str){ x^=ch.codePointAt(0); x=Math.imul(x,0x01000193)>>>0; } return x.toString(16); }
+function codeOk(t, a, b){ return !!CODE_HASH[t] && codeHash(`qtc|${t}|${a}|${b}`)===CODE_HASH[t]; }
+function needsStickers(t){ return !BY[t].demo; }
+function stageDone(t){ const g=state.gates[t]; return g.verified && (!needsStickers(t) || g.stickers.length>=3); }
+function emoGrid(attr){ return `<div class="emogrid">${PRESET.map(e => `<button type="button" ${attr}="${esc(e)}" aria-label="${esc(e)}">${esc(e)}</button>`).join("")}</div>`; }
+
+/* ---------- rendering ---------- */
+function render(){
+  renderLevels(); renderTask();
+  const L = !!(cur().lesson || cur().demo);
+  document.querySelector(".wb").classList.toggle("lesson", L);
+  if(L){ cur().demo ? renderDemo() : renderLesson(); return; }
+  renderPalette(); renderBoard(); renderTable();
+}
+function hasWork(t){ if(BY[t].lesson) return (state.gates[t].answers||[]).some(a=>a.some(Boolean)); const c=state.gates[t].circuit; return c.components.length>0 || c.wires.length>0; }
+
+function renderLevels(){
+  const ol = $("levels"); ol.innerHTML = "";
+  SPEC.forEach(s => {
+    const g = state.gates[s.type], open = unlocked(s.level), isCur = s.type===state.current;
+    const li = document.createElement("li");
+    const b = document.createElement("button"); b.type="button";
+    b.className = "layer" + (isCur?" cur":"") + (open?"":" locked");
+    b.disabled = !open;
+    b.setAttribute("aria-current", isCur ? "step" : "false");
+    const status = stageDone(s.type) ? "done" : g.verified ? "needs 3 stickers" : (hasWork(s.type) ? "in progress" : (open ? "ready" : "locked"));
+    b.innerHTML = `<span class="sw">${iconSvg(s.type)}</span><span class="lt"><span class="ln"></span><span class="ls"></span></span>`;
+    const ln = b.querySelector(".ln");
+    ln.append(document.createTextNode(s.name));
+    if(g.stickers.length){ const st=document.createElement("span"); st.className="st"; st.textContent=g.stickers.join(""); ln.append(st); }
+    if(stageDone(s.type)){ const t=document.createElement("span"); t.className="tag ok"; t.textContent="✓ done"; ln.append(t); }
+    b.querySelector(".ls").textContent = `Stage ${s.level+1} · ${status}`;
+    b.title = open ? `Work on ${s.name}` : `Finish ${SPEC[s.level-1].name} and its 3 stickers first`;
+    b.addEventListener("click", () => { if(!open) return; switchTo(s.type); });
+    li.append(b); ol.append(li);
+  });
+  const total = SPEC.length, done = SPEC.filter(s=>stageDone(s.type)).length;
+  $("progress").innerHTML = `<b>${done}</b> of ${total} stages done<div class="bar"><i style="width:${Math.round(done/total*100)}%"></i></div>`;
+}
+
+function renderTask(){
+  const s = cur(), g = gate();
+  const el = $("task");
+  const status = g.verified ? `<span class="status ok">✓ ${esc(builtFrom(s.type))}</span>${needsStickers(s.type)&&g.stickers.length<3?`<span class="status wip">Add 3 stickers to finish</span>`:""}` : `<span class="status wip">${s.demo?"Try it out":s.lesson?"Not finished yet":"Not checked yet"}</span>`;
+  el.innerHTML = `<div>
+      <div class="eyebrow">Stage ${s.level+1} of ${SPEC.length}</div>
+      <h2>${esc(s.name)}</h2>
+      <p class="goal">${esc(s.goal)}</p>
+      <details id="hintBox"><summary>${s.demo?"What to try":"Need a hint?"}</summary><p>${esc(s.hint)}</p></details>
+      ${s.hint2?`<details id="hintBox2"><summary>Still stuck? Show me how to wire it</summary><p>${esc(s.hint2)}</p></details>`:""}
+      ${s.demo?"":`<button class="answer" type="button" id="btnAnswer">${g.codeUnlocked?"Show the answer":"🔒 Show the answer (needs a code from your TA)"}</button>`}
+    </div>
+    <div class="side">${status}
+      ${s.demo?"":`<div class="stickrow">${g.stickers.map(e=>`<span class="emo">${esc(e)}</span>`).join("")}
+      <button class="btn ${g.verified&&g.stickers.length<3?"primary":"ghost"}" type="button" id="btnStick">${g.stickers.length>=3?"Edit stickers":`Add stickers (${g.stickers.length}/3)`}</button></div>`}
+    </div>`;
+  $("btnStick")?.addEventListener("click", () => openStickers(s.type));
+  $("btnAnswer")?.addEventListener("click", showAnswer);
+}
+
+function renderPalette(){
+  const p = $("palette"); p.innerHTML = "";
+  const s = cur();
+  if(s.type==="WIRE"){ p.innerHTML = `<span class="lbl">No parts needed here. Just draw one wire.</span>`; return; }
+  const lbl = document.createElement("span"); lbl.className="lbl"; lbl.textContent="Add:"; p.append(lbl);
+  const list = s.parts ? PARTS : SPEC.filter(t => allowed(t.type, s) && state.gates[t.type].verified);
+  list.forEach(t => {
+    const b = document.createElement("button"); b.type="button"; b.className="chip";
+    b.textContent = t.label;
+    const st = state.gates[t.type]?.stickers || [];
+    if(st.length){ const e=document.createElement("span"); e.className="e"; e.textContent=st.join(""); b.append(e); }
+    b.setAttribute("aria-label", `Add ${t.name}`);
+    b.addEventListener("click", () => addComp(t.type));
+    p.append(b);
+  });
+}
+
+function pinSvg(ep, dir, x, y, v){
+  const armed = ui.pending && ui.pending.ep===ep ? " armed" : "";
+  return `<g class="pin${v?" on":""}${armed}" data-pin="${esc(ep)}" data-dir="${dir}"><circle class="phit" cx="${x}" cy="${y}" r="14"/><circle class="pdot" cx="${x}" cy="${y}" r="6.5"/></g>`;
+}
+function bulbSvg(cx, cy, v, name){
+  // a light bulb: glow halo, glass, filament, screw base; the 0/1 value sits below it
+  return `<g class="bulb${v?" on":""}" aria-label="Bulb ${esc(name)} is ${v?"on":"off"}">
+    <circle class="glow" cx="${cx}" cy="${cy-8}" r="34"/>
+    <path class="glass" d="M${cx-9} ${cy+10} C${cx-9} ${cy+2} ${cx-19} ${cy-2} ${cx-19} ${cy-12} A19 19 0 1 1 ${cx+19} ${cy-12} C${cx+19} ${cy-2} ${cx+9} ${cy+2} ${cx+9} ${cy+10} Z"/>
+    <path class="fil" d="M${cx-6} ${cy+8} L${cx-6} ${cy-8} L${cx-3} ${cy-13} L${cx} ${cy-8} L${cx+3} ${cy-13} L${cx+6} ${cy-8} L${cx+6} ${cy+8}"/>
+    <rect class="base" x="${cx-10}" y="${cy+10}" width="20" height="11" rx="2"/>
+    <text class="lv" x="${cx}" y="${cy+34}">${v}</text></g>`;
+}
+
+function renderBoard(){
+  const s = cur(), g = gate(), circ = g.circuit, bits = getInputs(s.type);
+  const sim = simulate(circ, s, bits);
+  const board = $("board");
+  board.setAttribute("class", "edit");
+  let out = `<text class="side-label" x="20" y="22">SWITCHES</text><text class="side-label" x="${W-20}" y="22" text-anchor="end">BULBS</text>`;
+  // wires: drawn from source to end, so the moving dashes travel the same way as the electricity
+  circ.wires.forEach((w,i) => {
+    const a = pinPos(circ,w.from,"out"), b = pinPos(circ,w.to,"in"); if(!a||!b) return;
+    const v = sim.srcVal(w.from), d = curve(a,b);
+    out += `<g class="wire${v?" on":""}" data-wire="${i}"><path class="hit" d="${d}"/><path class="vis" d="${d}"/><path class="flow" d="${d}"/></g>`;
+  });
+  // input switches
+  s.inputs.forEach((p,k) => {
+    const y = ioY(k,s.inputs.length), v = bits[k];
+    out += `<g class="switch${v?" on":""}" data-toggle="${k}" tabindex="0" role="button" aria-label="Switch ${esc(p)} is ${v}. Tap to flip.">
+      <rect x="14" y="${y-21}" width="78" height="42" rx="21"/><text class="bn" x="38" y="${y}">${esc(p)}</text>
+      <circle class="badge" cx="70" cy="${y}" r="14"/><text class="bv" x="70" y="${y}">${v}</text></g>`;
+    out += pinSvg("IN."+p,"out",104,y,v);
+  });
+  // output bulbs
+  s.outputs.forEach((p,k) => {
+    const y = ioY(k,s.outputs.length), v = sim.outputs[k];
+    out += `<line class="stubline" x1="${W-104}" y1="${y}" x2="${W-74}" y2="${y}" stroke="var(--ink)" stroke-width="2" pointer-events="none"/>`;
+    out += pinSvg("OUT."+p,"in",W-104,y,v);
+    out += bulbSvg(W-50, y-4, v, p);
+    out += `<text class="ioname" x="${W-50}" y="${y-44}">${esc(p)}</text>`;
+  });
+  // gates and parts, drawn as their symbols
+  circ.components.forEach(c => {
+    const cs = BY[c.type]; if(!cs) return;
+    const d = dims(c.type), res = sim.memo[c.id] || cs.outputs.map(()=>0);
+    const st = (state.gates[c.type]?.stickers || []).join("");
+    const sel = ui.selected===c.id;
+    const sym = ["AND","NAND","OR","XOR","NOT","YES"].includes(c.type);
+    const lx = c.type==="YES" ? STUB + (d.w-2*STUB)*0.36 : c.type==="NOT" ? STUB + (d.w-STUB-11)*0.36 : c.type==="MUX" ? d.w/2-2 : (c.type==="AND"||c.type==="NAND") ? STUB+(d.w-STUB)*0.42 : (c.type==="OR"||c.type==="XOR") ? STUB+(d.w-STUB)*0.46 : d.w/2;
+    let gsv = `<g class="comp${sel?" sel":""}" data-comp="${esc(c.id)}" transform="translate(${c.x},${c.y})">
+      <rect class="grab" x="0" y="0" width="${d.w}" height="${d.h}"/>
+      ${bodySvg(c.type, d.w, d.h)}
+      <text class="${sym?"slabel":"clabel"}" x="${lx}" y="${st?d.h/2-8:d.h/2}" ${sym?"":'style="font-size:12px"'}>${esc(c.type==="POWER"?"⚡ POWER":cs.label)}</text>
+      ${st?`<text class="cstick" x="${lx}" y="${d.h/2+9}">${esc(st)}</text>`:""}`;
+    const showPinNames = cs.inputs.length>1 || cs.outputs.length>1 || cs.part;
+    const symPins = ["AND","NAND","OR","XOR"].includes(c.type);
+    cs.inputs.forEach((p,k) => {
+      const y = Math.round(d.h*(k+1)/(cs.inputs.length+1));
+      if(showPinNames && !symPins) gsv += `<text class="plabel" x="${STUB+5}" y="${y}">${esc(p)}</text>`;
+      gsv += pinSvg(c.id+"."+p,"in",0,y, sim.srcVal(circ.wires.find(w=>w.to===c.id+"."+p)?.from || "IN.__none"));
+    });
+    cs.outputs.forEach((p,k) => {
+      const y = Math.round(d.h*(k+1)/(cs.outputs.length+1));
+      if(showPinNames && !symPins && c.type!=="POWER") gsv += `<text class="plabel" x="${d.w-STUB-5}" y="${y}" text-anchor="end">${esc(p)}</text>`;
+      gsv += pinSvg(c.id+"."+p,"out",d.w,y,res[k]);
+    });
+    if(sel) gsv += `<g class="del" data-del="${esc(c.id)}" role="button" aria-label="Remove this part"><circle cx="${d.w-4}" cy="-4" r="13"/><text x="${d.w-4}" y="-3">×</text></g>`;
+    gsv += `</g>`;
+    out += gsv;
+  });
+  if(!circ.components.length && s.type!=="WIRE"){
+    out += `<text class="empty" x="${W/2}" y="${H/2-10}">Your board is empty.</text><text class="empty" x="${W/2}" y="${H/2+14}">Add parts with the buttons above, then wire them up.</text>`;
+  }
+  $("layer").innerHTML = out;
+}
+
+function renderTable(){
+  const s = cur(), ev = evaluate(s.type), bits = getInputs(s.type), ci = idxOf(bits);
+  const hasMean = !!s.meaning;
+  const bulb = (v) => `<span class="tbulb${v?" on":""}" aria-hidden="true"></span>`;
+  const chk = ui.checked && ui.checked.type===s.type ? ui.checked : null;
+  let h = `<thead><tr class="grp"><th colspan="${s.inputs.length}">Switches</th><th class="sep" colspan="${s.outputs.length}">Goal</th><th class="sep" colspan="${s.outputs.length+1}">Yours</th>${hasMean?"<th></th>":""}</tr><tr>`;
+  s.inputs.forEach(p => h += `<th>${esc(p)}</th>`);
+  s.outputs.forEach((p,k) => h += `<th${k===0?' class="sep"':""}>${esc(p)}</th>`);
+  s.outputs.forEach((p,k) => h += `<th${k===0?' class="sep"':""}>${esc(p)}</th>`);
+  h += `<th></th>${hasMean?'<th class="sep">means</th>':""}</tr></thead><tbody>`;
+  ev.rows.forEach((r,i) => {
+    h += `<tr data-row="${i}" class="${i===ci?"cur":""}">`;
+    r.bits.forEach(b => h += `<td>${b}</td>`);
+    r.exp.forEach((v,k) => h += `<td${k===0?' class="sep"':""}>${v}${bulb(v)}</td>`);
+    const shown = chk && i<=chk.upto;
+    r.got.forEach((v,k) => h += `<td class="${k===0?"sep ":""}${shown?(v===r.exp[k]?"ok":"bad"):""}">${v}${bulb(v)}</td>`);
+    h += shown ? `<td class="${r.ok?"ok":"bad"}" aria-label="${r.ok?"matches":"does not match"}">${r.ok?"✓":"✗"}</td>` : `<td></td>`;
+    if(hasMean) h += `<td class="mean sep">${esc(s.meaning(r.bits))}</td>`;
+    h += `</tr>`;
+  });
+  $("tt").innerHTML = h + "</tbody>";
+  $("tt").classList.toggle("compact", s.inputs.length + 2*s.outputs.length + (hasMean?2:1) >= 8);
+  const issues = issueList(ev);
+  const lead = chk ? (chk.upto < ev.rows.length-1 ? `Checking row ${chk.upto+1} of ${ev.rows.length}…` : `<span class="score">${ev.matches} of ${ev.rows.length}</span> rows match.`)
+    : `Flip the switches or tap a row to test. Press <b>Check my gate</b> to grade every row.`;
+  $("ttStat").innerHTML = lead +
+    (issues.length ? `<ul class="issues">${issues.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>` : "");
+}
+function issueList(ev){
+  const out = [];
+  const circ = gate().circuit, s = cur();
+  if(!circ.components.length && s.type!=="WIRE") out.push("Add at least one part to the board.");
+  if(ev.openOutputs.length) out.push(`Connect a wire to bulb ${ev.openOutputs.join(", ")}.`);
+  if(ev.floating.length) out.push(`${ev.floating.length} input${ev.floating.length>1?"s have":" has"} no wire yet (empty dots on the left of a part).`);
+  if(ev.loop) out.push("Some wires go round in a loop. Electricity in this game must flow left to right.");
+  if(ev.illegal.length) out.push("This board uses a part that isn't allowed in this stage.");
+  return out;
+}
+
+
+
+
+/* ---------- watch-only stages: 4-bit adder and calculator ---------- */
+const dm = { add4:{ a:7, b:5, done:4 }, calc:{ a:"", op:null, b:"", result:null, msg:"", A:0, B:0, sub:0, done:8, shown:false }, timer:0 };
+function markExplored(t){ const g=state.gates[t]; if(!g.verified){ g.verified=true; g.verifiedAt=new Date().toISOString(); save(); renderLevels(); renderTask();
+  const n = SPEC.filter(x=>state.gates[x.type].verified).length; if(n%3===0) toast(`You have finished ${n} stages. Press Save gates at the top to keep your work.`, 7000); } }
+function ripple(st, n, ms, after){
+  clearInterval(dm.timer); st.done = 0; renderDemo();
+  dm.timer = setInterval(() => { st.done++; if(st.done>=n){ clearInterval(dm.timer); st.done=n; after && after(); } renderDemo(); }, ms);
+}
+function wpath(d, v){ return `<g class="wire${v?" on":""}"><path class="vis" d="${d}"/><path class="flow" d="${d}"/></g>`; }
+function miniBulb(x, y, v){ return `<circle class="mini${v?" on":""}" cx="${x}" cy="${y}" r="10"/><text class="mv" x="${x}" y="${y+22}">${v}</text>`; }
+/* one ripple-carry adder, drawn column by column (rightmost column = 1s) */
+function chainSvg(n, A, B, sub, done, o){
+  const colW = n===4 ? 170 : 96, cx = (k) => 860 - (n-1-k)*colW, cxC = cx(0) - colW + (n===4?40:10);
+  const yT = o.bars ? 108 : 0, yA = yT+44, yB = yA+58, yX = o.xor ? yB+66 : null, yF = (o.xor ? yX+56 : yB+62), fh = 76, yS = yF+fh+66;
+  const yBot = yS + 76, Hh = o.bars ? yBot + 28 + 64 : yS + 70;
+  const xs = state.gates.XOR.stickers.join(""), fa = state.gates.FULL_ADDER.stickers.join(""), bw = n===4 ? 100 : 76, hb = bw/2;
+  let g = "";
+  if(o.bars){
+    // keypad -> decimal-to-binary chip -> A, B and subtract bulbs
+    const typed = A || B || sub;
+    g += `<rect class="ui" x="20" y="6" width="210" height="30" rx="6"/><text class="uit" x="125" y="21">Calculator keys (above)</text>`;
+    g += wpath(`M125 36 V58`, typed);
+    g += `<rect class="dbar" x="20" y="58" width="920" height="28" rx="6"/><text class="bart" x="480" y="72">Decimal → binary chip: turns the numbers you typed into rows of bulbs</text>`;
+    // answer bulbs -> binary-to-decimal chip -> display
+    g += `<rect class="dbar" x="20" y="${yBot}" width="920" height="28" rx="6"/><text class="bart" x="480" y="${yBot+14}">Binary → decimal chip: turns the answer bulbs back into a number</text>`;
+    const shown = done>=n && (A||B);
+    g += wpath(`M125 ${yBot+28} V${yBot+50}`, shown);
+    g += `<rect class="ui" x="20" y="${yBot+50}" width="210" height="30" rx="6"/><text class="uit" x="125" y="${yBot+65}">Calculator display (above)</text>`;
+  }
+  // carries, computed right to left
+  const bit = (x,i) => (x>>i)&1;
+  const c = [sub]; const sum = [];
+  for(let i=0;i<n;i++){ const a=bit(A,i), b=bit(B,i)^sub; sum[i]=a^b^c[i]; c[i+1]=(a&b)|(a&c[i])|(b&c[i]); }
+  g += `<text class="rowl" x="14" y="${yA}">A</text><text class="rowl" x="14" y="${yB}">B</text>`;
+  if(o.readout){ g += `<text class="rown" x="${o.toggles?60:44}" y="${yA}">= ${A}</text><text class="rown" x="${o.toggles?60:44}" y="${yB}">= ${B}</text>`; }
+  if(o.xor){ // the subtract line runs across above the XOR row
+    const yL = yX-30, xr = cx(n-1)+78, xs = 128;
+    if(o.bars) g += wpath(`M${xs} 86 V${yL-10}`, sub);
+    g += `<circle class="mini${sub?" on":""}" cx="${xs}" cy="${yL}" r="10"/><text class="mv" x="${xs+22}" y="${yL+14}">${sub}</text>`;
+    g += wpath(`M${xs+10} ${yL} H${xr} V${yF+fh/2} H${cx(n-1)+bw/2}`, sub);
+    g += `<text class="subl" x="14" y="${yL}" style="text-anchor:start">subtract</text>`;
+  }
+  for(let k=0;k<n;k++){
+    const i = n-1-k, x = cx(k), a = bit(A,i), b = bit(B,i), bx = b^sub, ready = i < done;
+    g += `<text class="pl" x="${x}" y="${yA-34}">${1<<i}s</text>`;
+    // inputs
+    if(o.toggles){
+      g += `<g class="tog${a?" on":""}" data-ta="${i}" role="button" tabindex="0" aria-label="A bit worth ${1<<i} is ${a}"><rect x="${x-22-20}" y="${yA-16}" width="40" height="32" rx="16"/><text x="${x-22}" y="${yA}">${a}</text></g>`;
+      g += `<g class="tog${b?" on":""}" data-tb="${i}" role="button" tabindex="0" aria-label="B bit worth ${1<<i} is ${b}"><rect x="${x+22-20}" y="${yB-16}" width="40" height="32" rx="16"/><text x="${x+22}" y="${yB}">${b}</text></g>`;
+    } else {
+      if(o.bars) g += wpath(`M${x-22} 86 V${yA-10}`, a) + wpath(`M${x+22} 86 V${yB-10}`, b);
+      g += miniBulb(x-22, yA, a) + miniBulb(x+22, yB, b);
+    }
+    g += wpath(`M${x-22} ${yA+(o.toggles?16:12)} V${yF}`, a);
+    if(o.xor){
+      const w=40, h=28, tx = x+22+h/2, ty = yX-12;
+      g += wpath(`M${x+22} ${yB+12} V${yB+26} C${x+22} ${ty-6} ${x+22-h/6} ${ty-10} ${x+22-h/6} ${ty}`, b);
+      g += wpath(`M${x+22+h/6} ${yX-30} V${ty}`, sub);
+      g += `<g class="comp" transform="translate(${tx},${ty}) rotate(90)">${bodySvg("XOR", w, h)}</g>`;
+      g += `<text class="xl" x="${x+38}" y="${ty+(xs?w*0.3:w*0.5)}" style="text-anchor:start">XOR</text>`;
+      if(xs) g += `<text class="xs" x="${x+37}" y="${ty+w*0.72}" style="text-anchor:start">${esc(xs)}</text>`;
+      g += wpath(`M${x+22} ${ty+w} V${yF}`, bx);
+    } else g += wpath(`M${x+22} ${yB+(o.toggles?16:12)} V${yF}`, b);
+    // full adder box
+    g += `<g class="fa${ready?"":" wait"}"><rect x="${x-hb}" y="${yF}" width="${bw}" height="${fh}" rx="8"/>`
+      + (n===4 ? `<text class="fal" x="${x}" y="${yF+fh/2-(fa?8:0)}">FULL ADD</text>` : `<text class="fal" x="${x}" y="${yF+fh/2-(fa?14:7)}">FULL</text><text class="fal" x="${x}" y="${yF+fh/2+(fa?0:7)}">ADD</text>`)
+      + (fa?`<text class="fas" x="${x}" y="${yF+fh/2+(n===4?12:16)}">${esc(fa)}</text>`:"")
+      + `<text class="fp" x="${x-22}" y="${yF+11}">A</text><text class="fp" x="${x+22}" y="${yF+11}">B</text>${n===4?`<text class="fp" x="${x}" y="${yF+fh-10}">S</text>`:""}</g>`;
+    // sum down to its bulb
+    g += wpath(`M${x} ${yF+fh} V${yS-26}`, ready && sum[i]);
+    g += `<g transform="translate(0,0)">${bulbSvg(x, yS, ready ? sum[i] : 0, "sum "+(1<<i))}</g><text class="pl" x="${x}" y="${yS+48}">${1<<i}s</text>`;
+    if(o.bars) g += wpath(`M${x} ${yS+56} V${yBot}`, ready && sum[i]);
+    // carry out: to the next column on the left, or to the carry bulb
+    const cout = ready && c[i+1];
+    if(k>0) g += wpath(`M${x-hb} ${yF+fh/2} H${cx(k-1)+hb}`, cout) + (n===4?`<text class="fp" x="${(x-hb+cx(k-1)+hb)/2}" y="${yF+fh/2-12}">carry</text>`:"");
+    else g += wpath(`M${x-hb} ${yF+fh/2} H${cxC} V${yS-26}`, cout);
+  }
+  if(!o.xor) g += `<text class="fp" x="${cx(n-1)+75}" y="${yF+fh/2-12}">carry 0</text>` + wpath(`M${cx(n-1)+75} ${yF+fh/2} H${cx(n-1)+hb}`, 0);
+  const carryOn = done>=n && c[n];
+  if(o.bars) g += wpath(`M${cxC} ${yS+56} V${yBot}`, carryOn && !sub);
+  g += bulbSvg(cxC, yS, carryOn ? 1 : 0, "carry") + `<text class="pl" x="${cxC}" y="${yS+48}">${o.xor&&sub?"thrown away":(1<<n)+"s"}</text>`;
+  return { svg:`<svg class="dsvg" viewBox="0 0 960 ${Hh}" role="img" aria-label="${n}-bit adder circuit">${g}</svg>`, sum: done>=n ? sum.reduce((t,v,i)=>t+(v<<i),0) + (c[n]&&!(o.xor&&sub)?1<<n:0) : null };
+}
+function renderDemo(){
+  const s = cur();
+  if(s.type==="ADD4") renderAdd4(); else renderCalc();
+}
+function renderAdd4(){
+  const st = dm.add4, ch = chainSvg(4, st.a, st.b, 0, st.done, { toggles:true, readout:true });
+  const swc = switchCount("FULL_ADDER");
+  $("lesson").innerHTML = `
+  <section class="lpart">
+    <div class="eyebrow">Watch it work</div><h3>Four full adders in a row</h3>
+    <p>Your 2-bit adder could only count to 3. To add bigger numbers, a computer simply lines up more full adders, one for each column. This one is built from 4 copies of <b>your</b> full adder${swc?`, so it holds ${4*swc} switches`:""}. Each adder passes its carry to the one on its left, just like carrying in written addition.</p>
+    <p>Tap the 0 and 1 switches to change A and B. Watch the carry travel from right to left: each column has to wait for the carry from the column before it.</p>
+    <div class="trybar"><span class="small">Try:</span>
+      <button class="chip" type="button" data-try="5,2">5 + 2 (no carry)</button>
+      <button class="chip" type="button" data-try="7,5">7 + 5</button>
+      <button class="chip" type="button" data-try="9,9">9 + 9</button>
+      <button class="chip" type="button" data-try="15,1">15 + 1 (carry all the way)</button>
+    </div>
+    <div class="dwrap">${ch.svg}</div>
+    <p class="bigsum">${st.a} + ${st.b} = <b>${ch.sum===null?"…":ch.sum}</b>${ch.sum!==null?` <span class="small mono">(${(ch.sum).toString(2).padStart(5,"0")})</span>`:""}</p>
+    <p class="small">With 4 columns the biggest sum is 15 + 15 = 30. The leftmost bulb (16s) lights when the last carry spills out of the chain. Add more full adders and you can add bigger numbers: the next stage uses 8.</p>
+  </section>`;
+  const go = (a,b) => { st.a=a; st.b=b; markExplored("ADD4"); ripple(st, 4, 380); };
+  $("lesson").querySelectorAll("[data-try]").forEach(bt => bt.addEventListener("click", () => { const [a,b]=bt.dataset.try.split(",").map(Number); go(a,b); }));
+  $("lesson").querySelectorAll("[data-ta],[data-tb]").forEach(el => {
+    const f = () => { if(el.dataset.ta!==undefined) go(st.a ^ (1<<+el.dataset.ta), st.b); else go(st.a, st.b ^ (1<<+el.dataset.tb)); };
+    el.addEventListener("click", f); el.addEventListener("keydown", e => { if(e.key==="Enter"||e.key===" "){ e.preventDefault(); f(); } });
+  });
+}
+function renderCalc(){
+  const st = dm.calc;
+  const ch = chainSvg(8, st.A, st.B, st.sub, st.done, { bars:true, xor:true, readout:true });
+  const line1 = `${st.a||(st.op?"0":"")} ${st.op||""} ${st.b}`.trim() + (st.shown?" =":"");
+  const line2 = st.msg ? "" : (st.shown && ch.sum!==null ? String(st.result) : (st.done<8 ? "…" : (st.op ? st.b||"" : st.a||"0")));
+  const keys = ["7","8","9","+","4","5","6","−","1","2","3","=","C","0"];
+  $("lesson").innerHTML = `
+  <section class="lpart">
+    <div class="eyebrow">Watch it work</div><h3>A calculator from your gates</h3>
+    <div class="calcrow">
+      <div class="calc" aria-label="Calculator">
+        <div class="cdisp"><div class="cl1">${esc(line1)||"&nbsp;"}</div><div class="cl2">${esc(line2)||"&nbsp;"}</div>${st.msg?`<div class="cmsg">${esc(st.msg)}</div>`:""}</div>
+        <div class="keys">${keys.map(k=>`<button type="button" class="key${/[0-9]/.test(k)?"":" op"}${k==="="?" eq":""}" data-key="${k}">${k}</button>`).join("")}</div>
+      </div>
+      <div class="cinfo">
+        <p>Type a sum with the keys, like <b>100 + 112</b>, then press <b>=</b>. Below, watch your numbers become rows of bulbs and the answer ripple through 8 full adders, from the 1s column on the right to the 128s column on the left.</p>
+        <p class="small">Each number can go up to 255, the biggest number 8 bulbs can hold (128 + 64 + 32 + 16 + 8 + 4 + 2 + 1). An answer bigger than 255 lights the extra carry bulb, worth 256. Real computers use 32 or 64 bulbs per number, so they can count into the billions.</p>
+        <p class="small"><b>How minus works:</b> there is no separate subtracting circuit. The calculator turns on the “subtract” line, which makes the XOR gates flip every bit of B, and also feeds a 1 into the first carry. Adding that flipped number does the same as taking B away. The carry that spills out on the left is thrown away.</p>
+      </div>
+    </div>
+    <div class="dwrap">${ch.svg}</div>
+  </section>`;
+  $("lesson").querySelectorAll("[data-key]").forEach(b => b.addEventListener("click", () => calcKey(b.dataset.key)));
+}
+function calcKey(k){
+  const st = dm.calc; st.msg = "";
+  const num = (s) => s==="" ? 0 : parseInt(s,10);
+  if(k==="C"){ Object.assign(st,{ a:"", op:null, b:"", result:null, shown:false, A:0, B:0, sub:0, done:8 }); clearInterval(dm.timer); renderDemo(); return; }
+  if(/[0-9]/.test(k)){
+    if(st.shown){ Object.assign(st,{ a:"", op:null, b:"", result:null, shown:false, B:0, sub:0 }); }
+    const key = st.op ? "b" : "a", nv = (st[key]==="0" ? "" : st[key]) + k;
+    if(num(nv) > 255){ st.msg = "8 bulbs can only hold numbers up to 255."; renderDemo(); return; }
+    st[key] = nv; st.done = 8;
+    if(key==="a") st.A = num(nv); else st.B = num(nv);
+    renderDemo(); return;
+  }
+  if(k==="+" || k==="−"){
+    if(st.shown){ if(st.result<0 || st.result>255){ st.msg = "That answer is too big to use again. Press C to start over."; renderDemo(); return; } Object.assign(st,{ a:String(st.result), A:st.result, b:"", B:0, shown:false }); }
+    st.op = k; st.sub = k==="−" ? 1 : 0; st.done = 8; renderDemo(); return;
+  }
+  if(k==="="){
+    if(!st.op || st.b===""){ st.msg = "Type a number, then + or −, then another number."; renderDemo(); return; }
+    const A = num(st.a), B = num(st.b);
+    if(st.op==="−" && B > A){ st.msg = "The answer would be below 0. This simple calculator only counts from 0 to 255."; renderDemo(); return; }
+    st.A = A; st.B = B; st.sub = st.op==="−" ? 1 : 0; st.result = st.sub ? A-B : A+B; st.shown = true;
+    markExplored("CALC");
+    ripple(st, 8, 220);
+  }
+}
+
+/* ---------- binary lesson ---------- */
+const PLACES = [8,4,2,1];
+// same bulb shape as the circuit board (cx 20, cy 26), with a soft CSS glow for the lesson
+const LBULB_SVG = `<svg viewBox="0 0 40 50" aria-hidden="true"><path class="glass" d="M11 36 C11 28 1 24 1 14 A19 19 0 1 1 39 14 C39 24 29 28 29 36 Z"/><path class="fil" d="M14 34 L14 18 L17 13 L20 18 L23 13 L26 18 L26 34"/><rect class="base" x="10" y="36" width="20" height="11" rx="2"/></svg>`;
+function lessonBulb(v, attrs){ return `<button type="button" class="lbulb${v?" on":""}" ${attrs} aria-pressed="${v?"true":"false"}">${LBULB_SVG}<span class="lval">${v}</span></button>`; }
+function staticBulbs(bits){ return bits.map(b=>`<span class="tbulb${b?" on":""}" aria-hidden="true"></span>`).join(""); }
+function renderLesson(){
+  const g = gate(), ex = ui.explore || (ui.explore=[0,1,0,1]);
+  const chk = ui.lessonChecked;
+  let rows = "";
+  for(let n=0;n<=10;n++){ const b=bitsOf(n,4); rows += `<tr><td>${n}</td><td class="bits">${b.join("")}</td><td class="lb">${staticBulbs(b)}</td></tr>`; }
+  const exHtml = EXERCISES.map(([a,b],i) => {
+    const ans = g.answers[i], val = idxOf(ans), ok = val===a+b;
+    const col = (bits) => bits.map(x=>`<span>${x}</span>`).join("");
+    return `<div class="ex${chk?(ok?" good":" wrong"):""}">
+      <div class="exhead"><b>${a} + ${b}</b>${chk?`<span class="${ok?"okmark":"badmark"}">${ok?"✓ right":"✗ try again"}</span>`:""}</div>
+      <div class="sum">
+        <span class="lab"></span>${PLACES.map(p=>`<span class="pl">${p}</span>`).join("")}<span class="dec"></span>
+        <span class="lab"></span>${col(bitsOf(a,4))}<span class="dec">= ${a}</span>
+        <span class="lab">+</span>${col(bitsOf(b,4))}<span class="dec">= ${b}</span>
+        <span class="rule"></span>
+        <span class="lab"></span>${ans.map((x,k)=>lessonBulb(x,`data-ex="${i}" data-bit="${k}" aria-label="Answer ${a} plus ${b}, the ${PLACES[k]}s bulb"`)).join("")}<span class="dec">= ${val}</span>
+      </div></div>`;
+  }).join("");
+  $("lesson").innerHTML = `
+  <section class="lpart">
+    <div class="eyebrow">Part 1</div><h3>Counting with bulbs</h3>
+    <p>A computer stores a number as a row of bulbs that are either off (0) or on (1). Each bulb has a value: from the right, 1, then 2, then 4, then 8. Each one is double the one before. To read the number, add up the values of the lit bulbs.</p>
+    <div class="explore">
+      <div class="erow">${ex.map((x,k)=>`<div class="ecol"><span class="pl">${PLACES[k]}</span>${lessonBulb(x,`data-exp="${k}" aria-label="The ${PLACES[k]}s bulb"`)}</div>`).join("")}
+        <div class="eres"><span class="bits">${ex.join("")}</span><span>= <b>${ex.map((x,k)=>x?PLACES[k]:0).filter(Boolean).join(" + ") || "0"}${ex.filter(Boolean).length>1?` = ${idxOf(ex)}`:""}</b></span></div>
+      </div>
+      <div class="ecount"><button class="btn" type="button" id="expMinus" aria-label="Take away 1"${idxOf(ex)<=0?" disabled":""}>−</button><button class="btn" type="button" id="expPlus" aria-label="Add 1"${idxOf(ex)>=15?" disabled":""}>+</button><span class="small">count down / up by 1</span></div>
+      <p class="small">Tap the bulbs to make different numbers. Can you make 6? Can you make 10?</p>
+      <p class="small">Now use the + and − buttons to count up and down one number at a time, and watch how the bulbs change. The 1s bulb flips every time. When a bulb that is on gets another 1, it turns off and passes a carry to the bulb on its left, just like 9 + 1 = 10 in normal numbers. So the 2s bulb flips every 2 counts, the 4s bulb every 4 counts and the 8s bulb every 8 counts. What is the biggest number four bulbs can show?</p>
+    </div>
+    <div class="tablewrap ltable"><table><thead><tr><th>Number</th><th>Binary</th><th>Bulbs (8 4 2 1)</th></tr></thead><tbody>${rows}</tbody></table></div>
+  </section>
+  <section class="lpart">
+    <div class="eyebrow">Part 2</div><h3>Adding in binary</h3>
+    <p>You add binary numbers just like normal numbers: one column at a time, starting from the right. There are only a few facts to learn:</p>
+    <div class="facts"><span>0 + 0 = <b>0</b></span><span>0 + 1 = <b>1</b></span><span>1 + 0 = <b>1</b></span><span>1 + 1 = <b>10</b><small>write 0, carry 1</small></span><span>1 + 1 + 1 = <b>11</b><small>write 1, carry 1</small></span></div>
+    <p>1 + 1 = 10 looks odd, but 10 in binary means “one 2 and no 1s”, which is 2. It is just like 5 + 5 = 10 in normal numbers: the column is full, so you carry to the next column.</p>
+    <div class="worked">
+      <div class="sum">
+        <span class="lab">carry</span><span class="carry"></span><span class="carry"></span><span class="carry">1</span><span class="carry"></span><span class="dec"></span>
+        <span class="lab"></span>${PLACES.map(p=>`<span class="pl">${p}</span>`).join("")}<span class="dec"></span>
+        <span class="lab"></span><span>0</span><span>0</span><span>1</span><span>0</span><span class="dec">= 2</span>
+        <span class="lab">+</span><span>0</span><span>0</span><span>1</span><span>1</span><span class="dec">= 3</span>
+        <span class="rule"></span>
+        <span class="lab"></span><span>0</span><span>1</span><span>0</span><span>1</span><span class="dec">= 5</span>
+      </div>
+      <ol class="small">
+        <li>1s column: 0 + 1 = 1. Write 1.</li>
+        <li>2s column: 1 + 1 = 10. Write 0, carry 1 to the 4s column.</li>
+        <li>4s column: 0 + 0 + the carried 1 = 1. Write 1.</li>
+        <li>8s column: 0 + 0 = 0. The answer is 0101, which is 4 + 1 = 5.</li>
+      </ol>
+    </div>
+  </section>
+  <section class="lpart">
+    <div class="eyebrow">Part 3</div><h3>Your turn</h3>
+    <p>Work out each sum in binary, then tap the answer bulbs to light up your result.</p>
+    <div class="exgrid">${exHtml}</div>
+    <button class="btn primary big" type="button" id="btnLessonCheck">Check my answers</button>
+  </section>`;
+  $("lesson").querySelectorAll("[data-exp]").forEach(b => b.addEventListener("click", () => { const k=+b.dataset.exp; ui.explore[k]=1-ui.explore[k]; renderLesson(); $("lesson").querySelector(`[data-exp="${k}"]`)?.focus(); }));
+  const step = (d, id) => { const n = Math.max(0, Math.min(15, idxOf(ui.explore)+d)); ui.explore = bitsOf(n,4); renderLesson(); const b=$(id); (b && !b.disabled ? b : $(d>0?"expMinus":"expPlus"))?.focus(); };
+  $("expPlus").addEventListener("click", () => step(1, "expPlus"));
+  $("expMinus").addEventListener("click", () => step(-1, "expMinus"));
+  $("lesson").querySelectorAll("[data-ex]").forEach(b => b.addEventListener("click", () => {
+    const i=+b.dataset.ex, k=+b.dataset.bit; g.answers[i][k]=1-g.answers[i][k];
+    ui.lessonChecked=false;
+    if(g.verified && !EXERCISES.every(([a,c],j)=>idxOf(g.answers[j])===a+c)){ g.verified=false; g.verifiedAt=null; }
+    save(); renderLevels(); renderTask(); renderLesson(); $("lesson").querySelector(`[data-ex="${i}"][data-bit="${k}"]`)?.focus();
+  }));
+  $("btnLessonCheck").addEventListener("click", checkLesson);
+}
+function checkLesson(){
+  const s = cur(), g = gate();
+  ui.lessonChecked = true;
+  const wrong = EXERCISES.filter(([a,b],i) => idxOf(g.answers[i])!==a+b).length;
+  if(!wrong){ const first=!g.verified; g.verified=true; g.verifiedAt=g.verifiedAt||new Date().toISOString(); save(); render(); celebrate(s, first); }
+  else { render(); toast(`${wrong} of ${EXERCISES.length} answer${wrong>1?"s are":" is"} not right yet. Look for the ✗.`); }
+}
+
+/* ---------- one correct answer per step: [components [id,type,x,y]], [wires [from,to]] ---------- */
+const SOLUTIONS = {
+  WIRE: [[], [["IN.A","OUT.Y"]]],
+  NOT: [[["g1","POWER",200,150],["g2","SW_OFF",420,240]], [["g1.out","g2.in"],["IN.A","g2.ctrl"],["g2.out","OUT.Y"]]],
+  AND: [[["g1","POWER",170,70],["g2","SW_ON",330,150],["g3","SW_ON",560,260]],
+        [["g1.out","g2.in"],["IN.A","g2.ctrl"],["g2.out","g3.in"],["IN.B","g3.ctrl"],["g3.out","OUT.Y"]]],
+  NAND: [[["g1","AND",330,220],["g2","NOT",570,230]], [["IN.A","g1.A"],["IN.B","g1.B"],["g1.Y","g2.A"],["g2.Y","OUT.Y"]]],
+  OR: [[["g1","NOT",260,140],["g2","NOT",260,340],["g3","NAND",540,230]],
+       [["IN.A","g1.A"],["IN.B","g2.A"],["g1.Y","g3.A"],["g2.Y","g3.B"],["g3.Y","OUT.Y"]]],
+  XOR: [[["g1","OR",300,110],["g2","NAND",300,330],["g3","AND",580,220]],
+        [["IN.A","g1.A"],["IN.B","g1.B"],["IN.A","g2.A"],["IN.B","g2.B"],["g1.Y","g3.A"],["g2.Y","g3.B"],["g3.Y","OUT.Y"]]],
+  HALF_ADDER: [[["g1","XOR",420,110],["g2","AND",420,330]],
+        [["IN.A","g1.A"],["IN.B","g1.B"],["IN.A","g2.A"],["IN.B","g2.B"],["g1.Y","OUT.S"],["g2.Y","OUT.C"]]],
+  FULL_ADDER: [[["g1","HALF_ADDER",200,90],["g2","HALF_ADDER",470,300],["g3","OR",720,300]],
+        [["IN.A","g1.A"],["IN.B","g1.B"],["g1.S","g2.A"],["IN.Cin","g2.B"],["g2.S","OUT.S"],["g1.C","g3.A"],["g2.C","g3.B"],["g3.Y","OUT.Cout"]]],
+  ADD2: [[["g1","HALF_ADDER",290,320],["g2","FULL_ADDER",540,100]],
+        [["IN.A0","g1.A"],["IN.B0","g1.B"],["g1.S","OUT.S0"],["IN.A1","g2.A"],["IN.B1","g2.B"],["g1.C","g2.Cin"],["g2.S","OUT.S1"],["g2.Cout","OUT.C"]]],
+};
+function applyAnswer(t){
+  const [comps, wires] = SOLUTIONS[t];
+  const g = state.gates[t];
+  g.circuit = { components: comps.map(([id,type,x,y]) => ({id,type,x,y})), wires: wires.map(([from,to]) => ({from,to})) };
+  g.answerShown = true;
+  ui.selected = null; ui.pending = null; hideTemp();
+  changed();
+  toast("Here is one correct answer. Follow the wires, flip the switches, then press Check my gate.");
+}
+function showAnswer(){
+  const t = state.current, g = state.gates[t];
+  if(!g.codeUnlocked){ openCode(t); return; }
+  revealAnswer(t);
+}
+function openCode(t){
+  const s = BY[t], pick = [];
+  const draw = (msg) => {
+    openModal(`<h3>Unlock the answer for ${esc(s.name)}</h3>
+      <p>Ask your TA for this stage's 2 answer stickers, then tap them below in the same order.</p>
+      <p class="small">They become your 1st and 2nd sticker for this stage and can't be changed afterwards. You still choose the 3rd sticker yourself.</p>
+      <div class="slots">${[0,1].map(i => pick[i] ? `<button class="slot filled" type="button" data-un="${i}" aria-label="Remove ${esc(pick[i])}">${esc(pick[i])}</button>` : `<span class="slot" aria-hidden="true"></span>`).join("")}</div>
+      ${emoGrid("data-pick")}
+      <p class="err" id="codeErr">${esc(msg||"")}</p>
+      <div class="row"><button class="btn primary" type="button" id="codeGo" ${pick.length<2?"disabled":""}>Unlock the answer</button><button class="btn ghost" type="button" id="codeNo">Cancel</button></div>`);
+    $("sheet").classList.add("wide");
+    $("sheet").querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => { if(pick.length<2){ pick.push(b.dataset.pick); draw(); } }));
+    $("sheet").querySelectorAll("[data-un]").forEach(b => b.addEventListener("click", () => { pick.splice(+b.dataset.un,1); draw(); }));
+    $("codeNo").addEventListener("click", closeModal);
+    $("codeGo").addEventListener("click", () => {
+      if(!codeOk(t, pick[0], pick[1])){ pick.length = 0; draw("That combination doesn't unlock this stage. Check the order with your TA and try again."); return; }
+      const g = state.gates[t];
+      const own = g.stickers.filter(x => x!==pick[0] && x!==pick[1]);
+      g.stickers = [pick[0], pick[1]].concat(own.slice(0,1));
+      g.codeUnlocked = true; g.answerShown = true; save();
+      closeModal(); revealAnswer(t);
+    });
+  };
+  draw();
+}
+function revealAnswer(t){
+  if(BY[t].lesson){
+    const g = state.gates[t];
+    g.answers = EXERCISES.map(([a,b]) => bitsOf(a+b,4)); g.answerShown = true; ui.lessonChecked = false; save(); render();
+    toast("The answers are filled in. Follow each column from right to left, then press Check my answers.");
+    return;
+  }
+  if(!hasWork(t)){ applyAnswer(t); return; }
+  openModal(`<h3>Show the answer?</h3><p>This replaces what is on your board with a correct circuit for ${esc(cur().name)}.</p>
+    <div class="row"><button class="btn primary" type="button" id="ansGo">Show the answer</button><button class="btn ghost" type="button" id="ansNo">Keep my board</button></div>`);
+  $("ansGo").addEventListener("click", () => { closeModal(); applyAnswer(t); });
+  $("ansNo").addEventListener("click", closeModal);
+}
+
+/* ---------- actions ---------- */
+function switchTo(t){ clearInterval(dm.timer); if(dm.add4) dm.add4.done=4; if(dm.calc) dm.calc.done=8; state.current = t; ui.checked=null; ui.lessonChecked=false; ui.selected=null; ui.pending=null; hideTemp(); save(); render(); }
+function changed(){
+  ui.checked = null;
+  const g = gate();
+  if(g.verified && !evaluate(state.current).pass){
+    g.verified = false; g.verifiedAt = null;
+    toast(`${cur().name} changed and no longer matches its truth table. Check it again when it is fixed.`);
+  }
+  save(); render();
+}
+function nextId(circ){ let m=0; circ.components.forEach(c => { const n=parseInt(String(c.id).replace(/\D/g,""),10); if(n>m) m=n; }); return "g"+(m+1); }
+function addComp(t){
+  const circ = gate().circuit, n = circ.components.length, d = dims(t);
+  const x = Math.min(W-130-d.w, 190 + (n%4)*145), y = Math.min(H-d.h-10, 50 + (Math.floor(n/4)%3)*160 + (n%2)*40);
+  const id = nextId(circ);
+  circ.components.push({ id, type:t, x, y });
+  ui.selected = id;
+  changed();
+}
+function removeComp(id){
+  const circ = gate().circuit;
+  circ.components = circ.components.filter(c=>c.id!==id);
+  circ.wires = circ.wires.filter(w => parseEp(w.from).node!==id && parseEp(w.to).node!==id);
+  ui.selected = null; changed();
+}
+function tryConnect(a, b){
+  if(a.ep===b.ep) return;
+  if(a.dir===b.dir){ toast(a.dir==="out" ? "Connect an output dot (right side) to an input dot (left side)." : "Connect an input dot to an output dot (right side of a gate or a switch)."); return; }
+  const src = a.dir==="out" ? a : b, dst = a.dir==="out" ? b : a;
+  if(parseEp(src.ep).node === parseEp(dst.ep).node && parseEp(src.ep).node!=="IN"){ toast("A gate can't feed its own input."); return; }
+  const circ = gate().circuit;
+  circ.wires = circ.wires.filter(w => w.to!==dst.ep);
+  circ.wires.push({ from:src.ep, to:dst.ep });
+  changed();
+}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function check(){
+  if(ui.running) return;
+  const s = cur(), ev = evaluate(s.type), g = gate();
+  const issues = issueList(ev);
+  if(issues.length && (!gate().circuit.components.length && s.type!=="WIRE" || ev.openOutputs.length)){ toast(issues[0]); return; }
+  // play every row on the board, half a second each
+  const run = ui.checked = { type:s.type, upto:-1 };
+  ui.running = true; $("btnCheck").disabled = true; $("btnCheck").textContent = "Checking…";
+  try{
+    for(let i=0;i<ev.rows.length;i++){
+      ui.inputs[s.type] = bitsOf(i, s.inputs.length);
+      run.upto = i; renderBoard(); renderTable();
+      await sleep(500);
+      if(ui.checked!==run || state.current!==s.type) return;
+    }
+  } finally { ui.running = false; $("btnCheck").disabled = false; $("btnCheck").textContent = "Check my gate"; }
+  if(ev.pass){
+    const first = !g.verified;
+    g.verified = true; g.verifiedAt = g.verifiedAt || new Date().toISOString();
+    save(); render(); celebrate(s, first);
+  } else {
+    const bad = ev.rows.length - ev.matches;
+    toast(bad ? `Not yet: ${bad} row${bad>1?"s":""} of the truth table ${bad>1?"don't":"doesn't"} match. Look for the red ✗.` : issues[0]);
+  }
+}
+
+/* ---------- board pointer handling ---------- */
+const board = $("board"), temp = $("tempWire");
+function svgPt(e){ const p = board.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; return p.matrixTransform(board.getScreenCTM().inverse()); }
+function hideTemp(){ temp.setAttribute("visibility","hidden"); temp.setAttribute("d",""); }
+function drawTemp(from, p){
+  const a = pinPos(gate().circuit, from.ep, from.dir); if(!a) return;
+  temp.setAttribute("d", from.dir==="out" ? curve(a,p) : curve(p,a)); temp.setAttribute("visibility","visible");
+}
+board.addEventListener("pointerdown", e => {
+  const t = e.target;
+  const pin = t.closest("[data-pin]");
+  if(pin && editable()){
+    e.preventDefault();
+    const hit = { ep: pin.dataset.pin, dir: pin.dataset.dir };
+    if(ui.pending){ const p = ui.pending; ui.pending=null; hideTemp(); if(p.ep!==hit.ep) tryConnect(p, hit); else renderBoard(); return; }
+    ui.wire = { ...hit, sx:e.clientX, sy:e.clientY, moved:false };
+    board.setPointerCapture(e.pointerId);
+    return;
+  }
+  if(ui.pending){ ui.pending=null; hideTemp(); renderBoard(); }
+  const tog = t.closest("[data-toggle]");
+  if(tog){ const k=+tog.dataset.toggle, b=getInputs(state.current); b[k]=1-b[k]; renderBoard(); renderTable(); return; }
+  if(!editable()) return;
+  const del = t.closest("[data-del]");
+  if(del){ removeComp(del.dataset.del); return; }
+  const comp = t.closest("[data-comp]");
+  if(comp){
+    const c = gate().circuit.components.find(c=>c.id===comp.dataset.comp); if(!c) return;
+    const p = svgPt(e);
+    ui.selected = c.id; ui.drag = { c, ox:p.x-c.x, oy:p.y-c.y, moved:false };
+    board.setPointerCapture(e.pointerId); renderBoard(); return;
+  }
+  const wire = t.closest("[data-wire]");
+  if(wire){ gate().circuit.wires.splice(+wire.dataset.wire,1); changed(); return; }
+  if(ui.selected){ ui.selected=null; renderBoard(); }
+});
+board.addEventListener("pointermove", e => {
+  if(ui.drag){
+    const p = svgPt(e), d = dims(ui.drag.c.type);
+    ui.drag.c.x = Math.round(Math.max(116, Math.min(W-116-d.w, p.x-ui.drag.ox)));
+    ui.drag.c.y = Math.round(Math.max(30, Math.min(H-d.h-6, p.y-ui.drag.oy)));
+    ui.drag.moved = true; renderBoard(); return;
+  }
+  if(ui.wire){
+    if(Math.hypot(e.clientX-ui.wire.sx, e.clientY-ui.wire.sy) > 6) ui.wire.moved = true;
+    if(ui.wire.moved) drawTemp(ui.wire, svgPt(e));
+    return;
+  }
+  if(ui.pending) drawTemp(ui.pending, svgPt(e));
+});
+function endPointer(e){
+  if(ui.drag){ const m = ui.drag.moved; ui.drag=null; if(m) save(); return; }
+  if(ui.wire){
+    const w = ui.wire; ui.wire = null;
+    if(!w.moved){ ui.pending = { ep:w.ep, dir:w.dir }; renderBoard(); return; }
+    hideTemp();
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const pin = el && el.closest && el.closest("#board [data-pin]");
+    if(pin) tryConnect(w, { ep:pin.dataset.pin, dir:pin.dataset.dir });
+  }
+}
+board.addEventListener("pointerup", endPointer);
+board.addEventListener("pointercancel", () => { ui.drag=null; ui.wire=null; hideTemp(); });
+board.addEventListener("keydown", e => {
+  const tog = e.target.closest && e.target.closest("[data-toggle]");
+  if(tog && (e.key==="Enter" || e.key===" ")){ e.preventDefault(); const k=+tog.dataset.toggle, b=getInputs(state.current); b[k]=1-b[k]; renderBoard(); renderTable(); board.querySelector(`[data-toggle="${k}"]`)?.focus(); }
+});
+document.addEventListener("keydown", e => {
+  if(!$("modal").hidden){ if(e.key==="Escape") closeModal(); return; }
+  if(e.key==="Escape"){ ui.pending=null; ui.selected=null; hideTemp(); renderBoard(); }
+  if((e.key==="Delete" || e.key==="Backspace") && ui.selected && editable() && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName||"")){ e.preventDefault(); removeComp(ui.selected); }
+});
+
+$("tt").addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-row]"); if(!tr) return;
+  const s = cur(); ui.inputs[s.type] = bitsOf(+tr.dataset.row, s.inputs.length); renderBoard(); renderTable();
+});
+$("btnCheck").addEventListener("click", check);
+$("btnClear").addEventListener("click", () => {
+  const b = $("btnClear");
+  if(!hasWork(state.current)) return;
+  if(Date.now() - ui.clearArm < 3000){ gate().circuit = {components:[],wires:[]}; ui.selected=null; ui.clearArm=0; b.textContent="Clear board"; changed(); return; }
+  ui.clearArm = Date.now(); b.textContent = "Tap again to clear";
+  setTimeout(() => { if(Date.now()-ui.clearArm >= 2900){ b.textContent="Clear board"; } }, 3000);
+});
+
+/* ---------- student fields ---------- */
+function syncStudentFields(){ $("stuName").value = state.student.name; $("stuId").value = state.student.id; }
+$("stuName").addEventListener("input", e => { state.student.name = e.target.value; save(); });
+$("stuId").addEventListener("input", e => { state.student.id = e.target.value; save(); });
+
+/* ---------- modal + toast ---------- */
+let toastTimer = 0;
+function toast(msg, ms){ const t=$("toast"); t.textContent = msg; t.hidden=false; clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.hidden=true, ms||4200); }
+function openModal(html){ $("sheet").innerHTML = html; $("modal").hidden = false; const f=$("sheet").querySelector("button,input"); f && f.focus(); }
+function closeModal(){ $("modal").hidden = true; $("sheet").innerHTML = ""; $("sheet").classList.remove("wide"); }
+$("modal").addEventListener("pointerdown", e => { if(e.target.id==="modal") closeModal(); });
+
+function openStickers(t){
+  const s = BY[t], g = state.gates[t];
+  const locked = () => g.codeUnlocked ? 2 : 0;
+  const draw = (msg) => {
+    const nxt = SPEC[s.level+1];
+    const canGo = g.verified && g.stickers.length>=3 && nxt && state.current===t;
+    openModal(`<h3>Stickers for ${esc(s.name)}</h3>
+      <p class="small">Pick 3 emoji. You need all 3 to finish this stage. They show on your gate everywhere you use it, and they are saved in your file. Adding stickers does not affect the computation at all.</p>
+      <div class="slots">${[0,1,2].map(i => g.stickers[i] ? (i<locked() ? `<span class="slot filled lockd" title="Answer sticker from your TA. It can't be changed.">${esc(g.stickers[i])}<i aria-hidden="true">🔒</i></span>` : `<button class="slot filled" type="button" data-rm="${i}" aria-label="Remove ${esc(g.stickers[i])}">${esc(g.stickers[i])}</button>`) : `<span class="slot" aria-hidden="true"></span>`).join("")}</div>
+      <p class="small">${g.stickers.length} of 3 chosen${g.stickers.length>locked()?" · tap a sticker above to remove it":""}${locked()?" · the 🔒 stickers came with the answer and can't be changed":""}</p>
+      ${emoGrid("data-add")}
+      <div class="inline"><input id="emoIn" aria-label="Type or paste an emoji" placeholder="Or paste any emoji"><button class="btn" type="button" id="emoAdd">Add</button></div>
+      <p class="err" id="emoErr">${esc(msg||"")}</p>
+      <div class="row">${canGo?`<button class="btn primary" type="button" id="emoNext">Go to ${esc(nxt.name)}</button>`:""}<button class="btn ${canGo?"":"primary"}" type="button" id="emoDone">Done</button></div>`);
+    const sheet = $("sheet"); sheet.classList.add("wide");
+    sheet.querySelectorAll("[data-rm]").forEach(b => b.addEventListener("click", () => { const i=+b.dataset.rm; if(i<locked()) return; g.stickers.splice(i,1); save(); render(); draw(); }));
+    sheet.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", () => add(b.dataset.add)));
+    $("emoAdd").addEventListener("click", () => add($("emoIn").value));
+    $("emoIn").addEventListener("keydown", e => { if(e.key==="Enter") add($("emoIn").value); });
+    $("emoDone").addEventListener("click", closeModal);
+    $("emoNext")?.addEventListener("click", () => { closeModal(); switchTo(nxt.type); });
+  };
+  const add = (raw) => {
+    const parts = graphemes(String(raw||"").trim()).filter(x=>x.trim());
+    if(!parts.length) return;
+    if(parts.some(x=>!isEmoji(x))){ $("emoErr").textContent = "Stickers must be emoji. Letters, numbers and symbols like # can't be used."; return; }
+    if(g.stickers.length>=3){ $("emoErr").textContent = "All 3 sticker spots are used. Remove one to add another."; return; }
+    let over = false;
+    for(const p of parts){ if(g.stickers.length>=3){ over = true; break; } g.stickers.push(p); }
+    save(); render(); draw(over ? "All 3 sticker spots are used. Remove one to add another." : "");
+  };
+  draw();
+}
+
+function celebrate(s, first){
+  const nxt = SPEC[s.level+1];
+  let body;
+  if(s.lesson) body = `<p>All ${EXERCISES.length} sums are right. You can count and add in binary.</p><p class="small">Next you build the circuits that do this adding for you, one column at a time.</p>`;
+  else if(s.type==="WIRE") body = `<p>Every row matches: switch on, bulb on. Switch off, bulb off. That is your first circuit.</p>`;
+  else { const n=switchCount(s.type); body = `<p>Every row of the truth table matches. Inside your ${esc(s.name)} there ${n===1?"is":"are"}</p><p><span class="big-num">${n}</span> <b>switch${n===1?"":"es"}</b> in total.</p>${s.type==="NAND"?'<p class="small">NAND can make every other gate. Try using it in the next stages.</p>':""}`; }
+  const nSt = state.gates[s.type].stickers.length, doneCount = SPEC.filter(x=>state.gates[x.type].verified).length;
+  const remind = first && doneCount%3===0 ? `<div class="remind"><b>You have finished ${doneCount} stages.</b> Save your gates now so you don't lose your work. <button class="btn" type="button" id="goSave">Save gates</button></div>` : "";
+  openModal(`<div class="eyebrow">Stage ${s.level+1} ${first?"done":"checked again"}</div>
+    <h3>${s.lesson?"Binary lesson complete!":esc(s.name)+" works!"}</h3>
+    ${body}
+    ${nSt<3?`<p><b>Last thing:</b> add 3 stickers to finish this stage and open the next one.</p>`:""}
+    ${remind}
+    <p class="small">${nxt && nxt.demo ? "You have built every gate. In the last two stages you just watch them work: first a 4-bit adder, then a calculator." : nxt ? (s.type==="WIRE" || s.lesson ? "" : `You can now use ${esc(s.label)} as a building block in the next stages.`) : "That's every stage. Save your gates so you can bring them into the next part of the course."}</p>
+    <div class="row">
+      ${nSt<3 ? `<button class="btn primary" type="button" id="goStick">Add stickers (${nSt}/3) to finish</button>` : nxt ? `<button class="btn primary" type="button" id="goNext">Go to ${esc(nxt.name)}</button>` : `<button class="btn primary" type="button" id="goExport">Save gates</button>`}
+      ${nSt<3?"":`<button class="btn" type="button" id="goStick">Edit stickers</button>`}
+      <button class="btn ghost" type="button" id="goStay">Stay here</button>
+    </div>`);
+  $("goNext")?.addEventListener("click", () => { closeModal(); switchTo(nxt.type); });
+  $("goExport")?.addEventListener("click", () => { closeModal(); openExport(); });
+  $("goStick")?.addEventListener("click", () => openStickers(s.type));
+  $("goStay").addEventListener("click", closeModal);
+  $("goSave")?.addEventListener("click", () => { closeModal(); openExport(); });
+}
+
+/* ---------- export ---------- */
+function gateExport(s){
+  const g = state.gates[s.type], n = s.inputs.length;
+  const uses = {}; g.circuit.components.forEach(c => uses[c.type] = (uses[c.type]||0)+1);
+  const truthTable = [];
+  for(let i=0;i<(1<<n);i++){
+    const b = bitsOf(i,n), o = s.f(b), row = { in:{}, out:{} };
+    s.inputs.forEach((p,k)=>row.in[p]=b[k]); s.outputs.forEach((p,k)=>row.out[p]=o[k]);
+    truthTable.push(row);
+  }
+  return {
+    type: s.type, name: s.name, step: s.level+1,
+    inputs: [...s.inputs], outputs: [...s.outputs],
+    verified: !!g.verified, verifiedAt: g.verifiedAt || null,
+    stickers: [...g.stickers],
+    answerShown: !!g.codeUnlocked,
+    switchCount: switchCount(s.type),
+    uses,
+    truthTable,
+    circuit: { components: g.circuit.components.map(c=>({id:c.id,type:c.type,x:c.x,y:c.y})), wires: g.circuit.wires.map(w=>({from:w.from,to:w.to})) }
+  };
+}
+function buildExport(){
+  return {
+    format: FORMAT, formatVersion: FORMAT_VERSION,
+    generator: { app:"From Quartz to Computer", appVersion:APP_VERSION, stage:1 },
+    exportedAt: new Date().toISOString(),
+    student: { name: state.student.name.trim(), id: state.student.id.trim() },
+    board: { width:W, height:H },
+    gates: SPEC.filter(s => !s.lesson && !s.demo && (state.gates[s.type].verified || hasWork(s.type))).map(gateExport),
+    lessons: SPEC.filter(s => s.lesson).map(s => { const g = state.gates[s.type]; return {
+      type: s.type, name: s.name, step: s.level+1, completed: !!g.verified, completedAt: g.verifiedAt || null, answerShown: !!g.codeUnlocked, stickers: [...g.stickers],
+      kind: "lesson", exercises: EXERCISES.map(([a,b],i) => ({ a, b, answer: (g.answers[i]||[0,0,0,0]).join(""), correct: idxOf(g.answers[i]||[0])===a+b })) }; })
+      .concat(SPEC.filter(s => s.demo).map(s => { const g = state.gates[s.type]; return { type: s.type, name: s.name, step: s.level+1, kind: "demo", completed: !!g.verified, completedAt: g.verifiedAt || null }; }))
+  };
+}
+function fileName(){
+  const id = state.student.id.trim().replace(/[^\w-]+/g,"_").slice(0,40) || "student";
+  return `quartz-to-computer_${id}.json`;
+}
+let DL = null;
+try{ window.claude?.use?.("downloads")?.then(d => { DL = d; }).catch(()=>{}); }catch(e){}
+
+function openExport(){
+  const built = SPEC;
+  openModal(`<h3>Save your gates</h3>
+    <p class="small">Your file holds every gate you have built, its truth table, its wiring, your stickers, your name and your student ID. Keep it safe: you will load it again later in the course.</p>
+    <div class="student" style="margin-top:10px">
+      <label class="field">Your name<input id="exName" maxlength="80" value="${esc(state.student.name)}"></label>
+      <label class="field">Student ID<input id="exId" maxlength="40" value="${esc(state.student.id)}"></label>
+    </div>
+    <ul class="glist">${built.map(s => { const g=state.gates[s.type]; return `<li><span class="d${g.verified?" ok":""}"></span>${esc(s.name)} ${esc(g.stickers.join(""))}<span class="small">${g.verified?"":(hasWork(s.type)?"draft":"not started")}</span></li>`; }).join("")}</ul>
+    <p class="err" id="exErr"></p>
+    <div class="row"><button class="btn primary" type="button" id="exSave">Save file</button><button class="btn" type="button" id="exShow">Show file text</button><button class="btn ghost" type="button" id="exClose">Close</button></div>
+    <div id="exFallback" hidden><p class="small">Copy this text and save it as <b class="mono">${esc(fileName())}</b>:</p><textarea id="exText" readonly></textarea><div class="row"><button class="btn" type="button" id="exCopy">Copy text</button></div></div>`);
+  const readFields = () => {
+    state.student.name = $("exName").value; state.student.id = $("exId").value; save(); syncStudentFields();
+    if(!state.student.name.trim() || !state.student.id.trim()){ $("exErr").textContent = "Fill in your name and student ID so your teacher knows whose gates these are."; return false; }
+    $("exErr").textContent = ""; return true;
+  };
+  const showText = () => { $("exFallback").hidden = false; $("exText").value = JSON.stringify(buildExport(), null, 2); };
+  $("exSave").addEventListener("click", () => {
+    if(!readFields()) return;
+    const text = JSON.stringify(buildExport(), null, 2), name = fileName();
+    if(DL){
+      DL.save({ filename:name, data:text }).then(() => { toast(`Saved ${name}`); closeModal(); }).catch(err => {
+        if(err && err.code==="declined") { $("exErr").textContent = "Saving was cancelled."; return; }
+        $("exErr").textContent = "This window can't save files directly. Copy the text below into a file instead."; showText();
+      });
+    } else if(!window.claude){
+      try{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"application/json"})); a.download=name; document.body.append(a); a.click(); a.remove(); toast(`Saved ${name}`); closeModal(); }
+      catch(e){ showText(); }
+    } else { $("exErr").textContent = "This window can't save files directly. Copy the text below into a file instead."; showText(); }
+  });
+  $("exShow").addEventListener("click", () => { if(readFields()) showText(); });
+  $("exClose").addEventListener("click", closeModal);
+  $("exCopy").addEventListener("click", () => {
+    const ta = $("exText");
+    const done = () => toast("Copied. Paste it into a new file ending in .json");
+    (navigator.clipboard?.writeText(ta.value) || Promise.reject()).then(done).catch(() => { ta.focus(); ta.select(); toast("Text selected. Press Ctrl+C (or ⌘C) to copy."); });
+  });
+}
+$("btnExport").addEventListener("click", openExport);
+
+/* ---------- import ---------- */
+function hasProgress(){ return SPEC.some(s => hasWork(s.type)); }
+$("btnImport").addEventListener("click", () => {
+  if(!hasProgress()){ $("fileIn").click(); return; }
+  openModal(`<h3>Replace your gates?</h3>
+    <p>Loading a file replaces the gates on this device with the ones in the file. Save first if you want to keep what you have now.</p>
+    <div class="row"><button class="btn primary" type="button" id="imGo">Choose file and replace</button><button class="btn" type="button" id="imExp">Save first</button><button class="btn ghost" type="button" id="imNo">Cancel</button></div>`);
+  $("imGo").addEventListener("click", () => { closeModal(); $("fileIn").click(); });
+  $("imExp").addEventListener("click", () => { closeModal(); openExport(); });
+  $("imNo").addEventListener("click", closeModal);
+});
+$("fileIn").addEventListener("change", e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = "";
+  if(!f) return;
+  if(f.size > 2_000_000){ toast("That file is too big to be a gates file."); return; }
+  const r = new FileReader();
+  r.onload = () => { try{ importText(String(r.result)); } catch(err){ openModal(`<h3>Couldn't load that file</h3><p>${esc(err.message||err)}</p><div class="row"><button class="btn" type="button" id="imOk">OK</button></div>`); $("imOk").addEventListener("click", closeModal); } };
+  r.onerror = () => toast("Couldn't read that file.");
+  r.readAsText(f);
+});
+function importText(text){
+  let obj;
+  try{ obj = JSON.parse(text); }catch(e){ throw new Error("The file isn't valid JSON. Make sure you picked the .json file this game saved."); }
+  const res = importData(obj);
+  render(); syncStudentFields();
+  const s = res.report;
+  openModal(`<h3>Loaded ${s.filter(x=>x.now).length} gate${s.filter(x=>x.now).length===1?"":"s"}</h3>
+    <p>${res.student.name ? `<b>${esc(res.student.name)}</b>` : "No name"}${res.student.id ? ` · ID <span class="mono">${esc(res.student.id)}</span>` : ""}</p>
+    <ul class="glist">${s.map(x=>`<li><span class="d${x.now?" ok":""}"></span>${esc(x.name)} ${esc(x.stickers)}<span class="small">${x.now?"":(x.claimed?"failed re-check":"draft")}</span></li>`).join("")}</ul>
+    ${res.warnings.length?`<p class="small">${res.warnings.map(esc).join("<br>")}</p>`:""}
+    <p class="small">Every gate was re-checked against its truth table while loading.</p>
+    <div class="row"><button class="btn primary" type="button" id="imOk">Continue</button></div>`);
+  $("imOk").addEventListener("click", closeModal);
+}
+function importData(obj){
+  if(!obj || typeof obj!=="object" || obj.format!==FORMAT) throw new Error("This isn't a gates file from this game.");
+  const ver = String(obj.formatVersion||"");
+  if(!["2","3"].includes(ver.split(".")[0])) throw new Error(`This file uses format version ${ver||"?"}, which this game can't read. It reads version ${FORMAT_VERSION}.`);
+  const prev = state, next = fresh(), warnings = [];
+  next.student = { name:String(obj.student?.name||"").slice(0,80), id:String(obj.student?.id||"").slice(0,40) };
+  const claimed = {};
+  (Array.isArray(obj.gates)?obj.gates:[]).forEach(gx => {
+    const s = gx && BY[gx.type] && !BY[gx.type].part && !BY[gx.type].lesson ? BY[gx.type] : null;
+    if(!s){ warnings.push(`Skipped "${String(gx?.type).slice(0,30)}", which is not a stage in this version of the game.`); return; }
+    const g = next.gates[s.type];
+    g.stickers = cleanStickers(gx.stickers);
+    claimed[s.type] = !!gx.verified;
+    const comps = [], ids = new Set();
+    (Array.isArray(gx.circuit?.components)?gx.circuit.components:[]).forEach(c => {
+      if(!c || typeof c.id!=="string" || !/^[A-Za-z][\w-]{0,30}$/.test(c.id) || c.id==="IN" || c.id==="OUT" || ids.has(c.id)) return;
+      if(!allowed(c.type, s)){ warnings.push(`${s.name}: removed a ${String(c.type).slice(0,20)} gate that isn't allowed there.`); return; }
+      const d = dims(c.type);
+      comps.push({ id:c.id, type:c.type, x:Math.round(Math.max(116,Math.min(W-116-d.w, +c.x||200))), y:Math.round(Math.max(30,Math.min(H-d.h-6, +c.y||100))) });
+      ids.add(c.id);
+    });
+    const compBy = Object.fromEntries(comps.map(c=>[c.id,c]));
+    const okEp = (ep, dir) => {
+      if(typeof ep!=="string" || ep.indexOf(".")<1) return false;
+      const {node,pin} = parseEp(ep);
+      if(node==="IN") return dir==="out" && s.inputs.includes(pin);
+      if(node==="OUT") return dir==="in" && s.outputs.includes(pin);
+      const c = compBy[node]; if(!c) return false;
+      return (dir==="in" ? BY[c.type].inputs : BY[c.type].outputs).includes(pin);
+    };
+    const wires = [], seen = new Set();
+    (Array.isArray(gx.circuit?.wires)?gx.circuit.wires:[]).forEach(w => {
+      if(!w || !okEp(w.from,"out") || !okEp(w.to,"in") || seen.has(w.to)) return;
+      seen.add(w.to); wires.push({ from:w.from, to:w.to });
+    });
+    g.circuit = { components:comps, wires };
+    g.verifiedAt = typeof gx.verifiedAt==="string" ? gx.verifiedAt.slice(0,40) : null;
+    g.answerShown = !!gx.answerShown;
+    g.codeUnlocked = g.answerShown && codeOk(s.type, g.stickers[0], g.stickers[1]);
+  });
+  (Array.isArray(obj.lessons)?obj.lessons:[]).forEach(lx => {
+    const s = lx && BY[lx.type] && (BY[lx.type].lesson || BY[lx.type].demo) ? BY[lx.type] : null; if(!s) return;
+    const g = next.gates[s.type];
+    if(s.demo){ g.verified = !!lx.completed; g.verifiedAt = g.verified && typeof lx.completedAt==="string" ? lx.completedAt.slice(0,40) : null; return; }
+    g.answers = EXERCISES.map((e,i) => { const a = String(lx.exercises?.[i]?.answer||""); return /^[01]{4}$/.test(a) ? a.split("").map(Number) : [0,0,0,0]; });
+    g.answerShown = !!lx.answerShown;
+    g.stickers = cleanStickers(lx.stickers);
+    g.codeUnlocked = g.answerShown && codeOk(s.type, g.stickers[0], g.stickers[1]);
+    g.verifiedAt = typeof lx.completedAt==="string" ? lx.completedAt.slice(0,40) : null;
+    claimed[s.type] = !!lx.completed;
+  });
+  state = next;
+  try{
+    const report = [];
+    SPEC.forEach(s => {
+      const g = state.gates[s.type];
+      if(s.demo){ if(g.verified) report.push({ name:s.name, stickers:"", now:true, claimed:true }); return; }
+      if(s.lesson){
+        g.verified = EXERCISES.every(([a,b],i) => idxOf(g.answers[i])===a+b);
+        if(!g.verified) g.verifiedAt = null; else if(!g.verifiedAt) g.verifiedAt = new Date().toISOString();
+        if(hasWork(s.type) || claimed[s.type]) report.push({ name:s.name, stickers:g.stickers.join(""), now:g.verified, claimed:!!claimed[s.type] });
+        return;
+      }
+      g.verified = hasWork(s.type) ? evaluate(s.type).pass : false;
+      if(!g.verified) g.verifiedAt = null; else if(!g.verifiedAt) g.verifiedAt = new Date().toISOString();
+      if(hasWork(s.type) || claimed[s.type]) report.push({ name:s.name, stickers:g.stickers.join(""), now:g.verified, claimed:!!claimed[s.type] });
+    });
+    const firstOpen = SPEC.find(s => !stageDone(s.type) && unlocked(s.level));
+    state.current = firstOpen ? firstOpen.type : SPEC[SPEC.length-1].type;
+    ui.inputs = {}; ui.selected = null; ui.pending = null;
+    save();
+    return { report, warnings, student: state.student };
+  }catch(err){ state = prev; throw err; }
+}
+
+/* ---------- start over ---------- */
+$("btnReset").addEventListener("click", () => {
+  openModal(`<h3>Start over?</h3><p>This removes every gate and sticker on this device. Save first if you might want them later.</p>
+    <div class="row"><button class="btn primary" type="button" id="rsGo">Remove everything</button><button class="btn" type="button" id="rsExp">Save first</button><button class="btn ghost" type="button" id="rsNo">Cancel</button></div>`);
+  $("rsGo").addEventListener("click", () => { const st = state.student; state = fresh(); state.student = st; ui.inputs={}; save(); closeModal(); render(); });
+  $("rsExp").addEventListener("click", () => { closeModal(); openExport(); });
+  $("rsNo").addEventListener("click", closeModal);
+});
+
+/* ---------- boot ---------- */
+if(!unlocked(cur().level)) state.current = "WIRE";
+syncStudentFields();
+render();
+window.__bedrock = { get state(){ return state; }, evaluate, importData, buildExport, BY };
+})();
+</script>
+
+</body></html>
