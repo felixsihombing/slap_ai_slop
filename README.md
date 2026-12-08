@@ -2,7 +2,7 @@
 https://www.mrg.earth/
 
 # Vibe-coded & AI-slop collection
-https://felixsihombing.github.io/my_ai_slop_collection/
+https://felixsihombing.github.io/slap_ai_slop/
 
 A collection of vibe-coded apps that might be slap or slop.
 
