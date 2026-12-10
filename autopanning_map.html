@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Auto-Panning Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        #map {
+            height: 100vh;
+            width: 100vw;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: black;
+        }
+        .controls {
+            position: absolute;
+            top: 70px;
+            right: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            z-index: 1000;
+            width: 110px;              /* fixed: buttons never resize when the speed text changes */
+        }
+        .controls > * {
+            box-sizing: border-box;
+            width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        button {
+            padding: 4px 6px;
+            font-size: 10px;
+            cursor: pointer;
+            background: white;
+            border: none;
+            border-radius: 5px;
+        }
+        /* Red dot marking where a jump landed; fades out in 0.3 s */
+        .jump-dot {
+            transition: opacity 0.3s ease-out;
+        }
+        .jump-dot.fade {
+            opacity: 0;
+        }
+        /* Credit line, bottom left */
+        .leaflet-control-attribution {
+            max-width: 70vw;
+            font-size: 10px;
+            background: rgba(255, 255, 255, 0.8) !important;
+        }
+        #speed-readout {
+            padding: 3px 6px;
+            font-size: 10px;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            font-variant-numeric: tabular-nums;
+            text-align: center;
+            color: white;
+            background: rgba(0, 0, 0, 0.6);
+            border-radius: 5px;
+        }
+        #mini-map {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 88px;
+            height: 50px;
+            border: 1px solid white;
+            z-index: 1000;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        /* Name of the city/landmark after a jump, top centre */
+        #place-label {
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            padding: 6px 16px;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.65);
+            color: white;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            text-align: center;
+            pointer-events: none;      /* never blocks dragging the map */
+            opacity: 0;
+            transition: opacity 0.6s;
+        }
+        #place-label.show { opacity: 1; }
+        #place-kind {
+            font-size: 10px;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            opacity: 0.7;
+        }
+        #place-name {
+            font-size: 18px;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <button onclick="toggleMapStyle()">Switch Map Style</button>
+        <button onclick="togglePanning()">Pause</button>
+        <button onclick="increaseSpeed()">Increase Speed</button>
+        <button onclick="decreaseSpeed()">Decrease Speed</button>
+        <div id="speed-readout" title="Ground speed of the auto-pan">Speed: –</div>
+        <button onclick="changeDirection()">Change Direction</button>
+        <button onclick="toggleFullscreen()">Fullscreen</button>
+        <button onclick="randomJump()">Random Jump</button>
+        <button onclick="cityJump()">City Jump</button>
+        <button onclick="landmarkJump()">Landmark Jump</button>
+        <button onmousedown="startZooming(true)" onmouseup="stopZooming()" onmouseleave="stopZooming()" onclick="zoomIn()">Zoom In</button>
+        <button onmousedown="startZooming(false)" onmouseup="stopZooming()" onmouseleave="stopZooming()" onclick="zoomOut()">Zoom Out</button>
+    </div>
+    
+    <div id="place-label" aria-live="polite">
+        <div id="place-kind"></div>
+        <div id="place-name"></div>
+    </div>
+
+    <div id="map"></div>
+    <div id="mini-map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let currentLat = 51.752;
+        let currentLng = -1.257;
+        let isPanning = true;
+        let speed = 0.0005;
+        let directionAngle = 0;
+        let isUserPanning = false;
+        let currentMapStyle = 'arcgis';
+        let zoomInterval;
+        let panResumeTimeout;
+
+        function initMap() {
+            window.map = L.map('map', {
+                center: [currentLat, currentLng],
+                zoom: 13,
+                zoomControl: false
+            });
+
+            // ---- Map styles, each with the credit line its provider asks for ----
+            const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+            const GIBS_ATTR = 'Imagery provided by services from the Global Imagery Browse Services (GIBS), operated by the NASA/GSFC/Earth Science Data and Information System ' +
+                              '(<a href="https://earthdata.nasa.gov">ESDIS</a>) with funding provided by NASA/HQ';
+
+            window.osmLightLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: OSM_ATTR,
+                maxZoom: 19
+            });
+
+            window.arcgisLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles &copy; <a href="https://www.esri.com">Esri</a> &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+            });
+
+            // Macrostrat geological map
+            window.macrostratLayer = L.tileLayer('https://tiles.macrostrat.org/carto/{z}/{x}/{y}.png', {
+                attribution: 'Geologic map &copy; <a href="https://macrostrat.org">Macrostrat</a> and its source map providers (CC BY 4.0)'
+            });
+
+            // Sentinel-2 cloudless 2024 (EOX) — free for non-commercial use with this credit
+            window.eoxS2Layer = L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg', {
+                attribution: '<a href="https://s2maps.eu">Sentinel-2 cloudless - https://s2maps.eu</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2024)',
+                maxNativeZoom: 14,     // ~10 m imagery; closer zooms enlarge the last level
+                maxZoom: 19
+            });
+
+            // NASA GIBS layers (Web Mercator). Leaving out TIME returns the layer's default image.
+            function gibsUrl(layer, matrixSet, format, time) {
+                return 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/wmts.cgi?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
+                    '&LAYER=' + layer + '&STYLE=default&TILEMATRIXSET=' + matrixSet +
+                    '&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=' + encodeURIComponent(format) +
+                    (time ? '&TIME=' + time : '');
+            }
+            function gibsLayer(urls, nativeZoom) {
+                const layer = L.tileLayer(urls[0], {
+                    attribution: GIBS_ATTR,
+                    maxNativeZoom: nativeZoom,   // global imagery; zooming further in just enlarges it
+                    maxZoom: 19,
+                    bounds: [[-85.0511287776, -179.999999975], [85.0511287776, 179.999999975]]
+                });
+                // If the first layer name is not served, quietly try the next one
+                let urlIndex = 0;
+                layer.on('tileerror', () => {
+                    if (urlIndex < urls.length - 1) {
+                        urlIndex++;
+                        layer.setUrl(urls[urlIndex]);
+                    }
+                });
+                return layer;
+            }
+            // Yesterday (UTC): today's daily mosaic is still being filled in
+            const yesterday = new Date(Date.now() - 24 * 3600 * 1000).toISOString().slice(0, 10);
+
+            window.blueMarbleLayer = gibsLayer([
+                gibsUrl('BlueMarble_ShadedRelief_Bathymetry', 'GoogleMapsCompatible_Level8', 'image/jpeg')
+            ], 8);
+            window.blackMarbleLayer = gibsLayer([
+                gibsUrl('VIIRS_Black_Marble', 'GoogleMapsCompatible_Level8', 'image/png'),
+                gibsUrl('VIIRS_CityLights_2012', 'GoogleMapsCompatible_Level8', 'image/jpeg')   // older night-lights layer as backup
+            ], 8);
+            window.viirsTrueColorLayer = gibsLayer([
+                gibsUrl('VIIRS_SNPP_CorrectedReflectance_TrueColor', 'GoogleMapsCompatible_Level9', 'image/jpeg', yesterday),
+                gibsUrl('VIIRS_NOAA20_CorrectedReflectance_TrueColor', 'GoogleMapsCompatible_Level9', 'image/jpeg', yesterday)  // same sensor on NOAA-20 as backup
+            ], 9);
+
+            // Credits sit at the bottom left; the mini-map (OpenStreetMap) is credited there too
+            map.attributionControl.setPosition('bottomleft');
+            window.MINIMAP_ATTR = 'Mini-map ' + OSM_ATTR;
+            map.attributionControl.addAttribution(MINIMAP_ATTR);
+
+            arcgisLayer.addTo(map);
+
+            window.panInterval = setInterval(panMap, 100);
+
+            map.on('mousedown', () => {
+                isUserPanning = true;
+                togglePanning(false);
+                clearTimeout(panResumeTimeout);
+            });
+
+            map.on('mouseup', () => {
+                isUserPanning = false;
+                updateCurrentLocation();
+                panResumeTimeout = setTimeout(() => {
+                    togglePanning(true);
+                }, 100);
+            });
+
+            map.on('dragend', () => {
+                isUserPanning = false;
+                updateCurrentLocation();
+                panResumeTimeout = setTimeout(() => {
+                    togglePanning(true);
+                }, 500);
+            });
+
+            lastZoom = map.getZoom();
+            map.on('zoomend', onZoomEnd);
+
+            initMiniMap();
+        }
+
+        function panMap() {
+            if (!isPanning || isUserPanning) return;
+
+            let radian = directionAngle * (Math.PI / 180);
+            currentLng += Math.cos(radian) * speed;
+            currentLat += Math.sin(radian) * speed;
+
+            if (currentLng > 180) currentLng = -180;
+            if (currentLng < -180) currentLng = 180;
+            if (currentLat > 85) currentLat = 85;
+            if (currentLat < -85) currentLat = -85;
+
+            map.panTo([currentLat, currentLng]);
+            updateMiniMap();
+        }
+
+        function updateCurrentLocation() {
+            let center = map.getCenter();
+            currentLat = center.lat;
+            currentLng = center.lng;
+            updateMiniMap();
+        }
+
+        function togglePanning(state = !isPanning) {
+            isPanning = state;
+            document.querySelector("button:nth-child(2)").textContent = isPanning ? "Pause" : "Resume";
+            updateSpeedReadout();
+        }
+
+        // Order the Switch Map Style button cycles through
+        const MAP_STYLE_ORDER = ['arcgis', 'eoxS2', 'blueMarble', 'blackMarble', 'viirsTrueColor', 'macrostrat', 'osmLight'];
+        const MAP_STYLE_NAMES = {
+            arcgis:         'Esri World Imagery (satellite)',
+            eoxS2:          'Sentinel-2 cloudless 2024 (EOX)',
+            blueMarble:     'NASA Blue Marble (relief & bathymetry)',
+            blackMarble:    'NASA Black Marble (Earth at night)',
+            viirsTrueColor: 'NASA VIIRS true colour, ' + new Date(Date.now() - 864e5).toISOString().slice(0, 10),
+            macrostrat:     'Macrostrat (geological map)',
+            osmLight:       'OpenStreetMap (street map)'
+        };
+
+        function layerFor(style) {
+            return {
+                arcgis: arcgisLayer,
+                eoxS2: eoxS2Layer,
+                blueMarble: blueMarbleLayer,
+                blackMarble: blackMarbleLayer,
+                viirsTrueColor: viirsTrueColorLayer,
+                macrostrat: macrostratLayer,
+                osmLight: osmLightLayer
+            }[style];
+        }
+
+        // Leaflet counts each add/remove, so only change the mini-map credit when it actually needs to
+        let minimapCredited = true;
+        function setMinimapCredit(show) {
+            if (show === minimapCredited) return;
+            if (show) map.attributionControl.addAttribution(MINIMAP_ATTR);
+            else map.attributionControl.removeAttribution(MINIMAP_ATTR);
+            minimapCredited = show;
+        }
+
+        // ---- Zoom ↔ speed ----
+        // Every zoom level step changes the speed by the same 1.5× as the speed buttons:
+        // zoom in → slower, zoom out → faster.
+        let lastZoom = 13;
+        let quietZoom = false;     // true while the page itself is zooming (NASA auto-zoom)
+
+        function onZoomEnd() {
+            const z = map.getZoom();
+            const steps = z - lastZoom;
+            lastZoom = z;
+            if (quietZoom) {           // auto-zoom sets its own speed
+                quietZoom = false;
+            } else if (steps !== 0) {
+                speed *= Math.pow(1.5, -steps);
+            }
+            updateSpeedReadout();
+        }
+
+        function setZoomQuietly(z) {
+            if (map.getZoom() === z) return;   // no zoomend would fire, so don't arm the flag
+            quietZoom = true;
+            // Instant (no animation): an animated zoom ignores further zoom requests until it
+            // finishes, so quick style switches could leave the map at the wrong zoom
+            map.setZoom(z, { animate: false });
+        }
+
+        // ---- NASA GIBS auto-zoom ----
+        // These global images are low resolution, so zoom out to where they look sharp.
+        const GIBS_ZOOM = { blueMarble: 6, blackMarble: 6, viirsTrueColor: 7 };
+        let savedView = null;      // { zoom, speed } from before entering a NASA style
+
+        function applyZoomForStyle(style) {
+            const target = GIBS_ZOOM[style];
+            if (target !== undefined) {
+                if (!savedView) savedView = { zoom: map.getZoom(), speed: speed };
+                const z = Math.min(savedView.zoom, target);   // only ever zoom out
+                // Keep the same on-screen movement: each zoom level out doubles the ground distance per pixel
+                speed = savedView.speed * Math.pow(2, savedView.zoom - z);
+                setZoomQuietly(z);
+            } else if (savedView) {
+                // Leaving the NASA styles: back to the zoom and speed from before
+                speed = savedView.speed;
+                setZoomQuietly(savedView.zoom);
+                savedView = null;
+            }
+            updateSpeedReadout();
+        }
+
+        // Cycles through MAP_STYLE_ORDER, then back to the first
+        function toggleMapStyle() {
+            const next = MAP_STYLE_ORDER[(MAP_STYLE_ORDER.indexOf(currentMapStyle) + 1) % MAP_STYLE_ORDER.length];
+            map.removeLayer(layerFor(currentMapStyle));
+            map.addLayer(layerFor(next));
+            currentMapStyle = next;
+            // On the OpenStreetMap style the main credit already covers the mini-map
+            setMinimapCredit(next !== 'osmLight');
+            applyZoomForStyle(next);
+            showPlaceName('Map source', MAP_STYLE_NAMES[next]);
+        }
+
+        // The pan moves `speed` degrees every tick (panInterval = 100 ms).
+        // Convert that to ground speed in km/s at the current latitude and direction.
+        const TICK_MS = 100;
+        const KM_PER_DEGREE = 2 * Math.PI * 6371 / 360;   // ≈ 111.2 km per degree on a sphere
+
+        function getSpeedKmPerSec() {
+            const radian = directionAngle * (Math.PI / 180);
+            const dLatKm = Math.sin(radian) * speed * KM_PER_DEGREE;
+            // a degree of longitude shrinks toward the poles: × cos(latitude)
+            const dLngKm = Math.cos(radian) * speed * KM_PER_DEGREE * Math.cos(currentLat * Math.PI / 180);
+            const kmPerTick = Math.hypot(dLatKm, dLngKm);
+            return kmPerTick * (1000 / TICK_MS);
+        }
+
+        function formatSpeed(v) {
+            if (v >= 100) return v.toFixed(0);
+            if (v >= 10)  return v.toFixed(1);
+            if (v >= 1)   return v.toFixed(2);
+            return v.toPrecision(2);          // small speeds: two significant digits, e.g. 0.034
+        }
+
+        function updateSpeedReadout() {
+            const el = document.getElementById('speed-readout');
+            if (!el) return;
+            // Short text while paused so the box stays the same width as the buttons
+            el.textContent = isPanning ? 'Speed: ' + formatSpeed(getSpeedKmPerSec()) + ' km/s' : 'Speed: (paused)';
+        }
+
+        function increaseSpeed() {
+            speed *= 1.5;
+            updateSpeedReadout();
+        }
+
+        function decreaseSpeed() {
+            speed /= 1.5;
+            updateSpeedReadout();
+        }
+
+        function changeDirection() {
+            directionAngle = (directionAngle + 30) % 360;
+            updateSpeedReadout();   // east-west speed depends on latitude, so direction matters
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen();
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        function cityJump() {
+            // Predefined land coordinates (major cities & remote land areas)
+            const landCoordinates = [
+                { lat: 40.7128, lng: -74.0060, name: "New York, USA" },  
+                { lat: 48.8566, lng: 2.3522, name: "Paris, France" },    
+                { lat: -33.8688, lng: 151.2093, name: "Sydney, Australia" }, 
+                { lat: 35.6895, lng: 139.6917, name: "Tokyo, Japan" },  
+                { lat: -1.2921, lng: 36.8219, name: "Nairobi, Kenya" },   
+                { lat: 55.7558, lng: 37.6173, name: "Moscow, Russia" },   
+                { lat: -23.5505, lng: -46.6333, name: "São Paulo, Brazil" }, 
+                { lat: 60.1695, lng: 24.9354, name: "Helsinki, Finland" },   
+                { lat: 27.7172, lng: 85.3240, name: "Kathmandu, Nepal" },   
+                { lat: 19.4326, lng: -99.1332, name: "Mexico City, Mexico" },  
+                { lat: 51.5074, lng: -0.1278, name: "London, UK" },   
+                { lat: 37.7749, lng: -122.4194, name: "San Francisco, USA" }, 
+                { lat: -15.7942, lng: -47.8822, name: "Brasília, Brazil" }, 
+                { lat: 28.6139, lng: 77.2090, name: "Delhi, India" },   
+                { lat: 64.1466, lng: -21.9426, name: "Reykjavik, Iceland" },  
+                { lat: 13.7563, lng: 100.5018, name: "Bangkok, Thailand" },  
+                { lat: -22.9068, lng: -43.1729, name: "Rio de Janeiro, Brazil" }, 
+                { lat: 41.9028, lng: 12.4964, name: "Rome, Italy" },   
+                { lat: 39.9042, lng: 116.4074, name: "Beijing, China" },  
+                { lat: 52.5200, lng: 13.4050, name: "Berlin, Germany" },   
+                { lat: -26.2041, lng: 28.0473, name: "Johannesburg, South Africa" },  
+                { lat: 59.3293, lng: 18.0686, name: "Stockholm, Sweden" },   
+                { lat: 34.0522, lng: -118.2437, name: "Los Angeles, USA" }, 
+                { lat: 31.2304, lng: 121.4737, name: "Shanghai, China" },  
+                { lat: -34.6037, lng: -58.3816, name: "Buenos Aires, Argentina" }, 
+                { lat: 12.9716, lng: 77.5946, name: "Bangalore, India" },   
+                { lat: 50.8503, lng: 4.3517, name: "Brussels, Belgium" },    
+                { lat: 45.4642, lng: 9.1900, name: "Milan, Italy" },    
+                { lat: 55.6761, lng: 12.5683, name: "Copenhagen, Denmark" },   
+                { lat: 25.276987, lng: 55.296249, name: "Dubai, UAE" }, 
+                { lat: 6.5244, lng: 3.3792, name: "Lagos, Nigeria" },     
+                { lat: 22.3964, lng: 114.1095, name: "Hong Kong" },  
+                { lat: -8.4095, lng: 115.1889, name: "Bali, Indonesia" },  
+                { lat: 14.5995, lng: 120.9842, name: "Manila, Philippines" },  
+                { lat: 35.2271, lng: -80.8431, name: "Charlotte, USA" },  
+                { lat: 37.9838, lng: 23.7275, name: "Athens, Greece" },   
+                { lat: -3.745, lng: -73.251, name: "Iquitos, Peru (Amazon)" },    
+                { lat: -54.8019, lng: -68.3030, name: "Ushuaia, Argentina" }, 
+                { lat: 21.1619, lng: -86.8515, name: "Cancun, Mexico" },  
+                { lat: 35.6895, lng: 51.3890, name: "Tehran, Iran" },   
+                { lat: -29.8579, lng: 31.0292, name: "Durban, South Africa" },  
+                { lat: 47.6062, lng: -122.3321, name: "Seattle, USA" }, 
+                { lat: 24.7136, lng: 46.6753, name: "Riyadh, Saudi Arabia" },   
+                { lat: 3.1390, lng: 101.6869, name: "Kuala Lumpur, Malaysia" },   
+                { lat: -36.8485, lng: 174.7633, name: "Auckland, New Zealand" }, 
+                { lat: 53.3498, lng: -6.2603, name: "Dublin, Ireland" },   
+                { lat: -20.1639, lng: 57.4989, name: "Port Louis, Mauritius" },  
+                { lat: 42.3601, lng: -71.0589, name: "Boston, USA" },  
+                { lat: -17.8249, lng: 31.0533, name: "Harare, Zimbabwe" },  
+                { lat: 18.4655, lng: -66.1057, name: "San Juan, Puerto Rico" },   
+                { lat: 18.5204, lng: 73.8567, name: "Pune, India" },   
+                { lat: -6.2088, lng: 106.8456, name: "Jakarta, Indonesia" },  
+                { lat: 45.4215, lng: -75.6972, name: "Ottawa, Canada" },  
+                { lat: 36.1627, lng: -86.7816, name: "Nashville, USA" },  
+                { lat: 55.9533, lng: -3.1883, name: "Edinburgh, Scotland" },   
+                { lat: 47.4979, lng: 19.0402, name: "Budapest, Hungary" },   
+                { lat: 10.4806, lng: -66.9036, name: "Caracas, Venezuela" },  
+                { lat: -12.0464, lng: -77.0428, name: "Lima, Peru" }, 
+                { lat: -4.4419, lng: 15.2663, name: "Kinshasa, DR Congo" },   
+                { lat: 33.6844, lng: 73.0479, name: "Islamabad, Pakistan" },   
+                { lat: 40.6401, lng: 22.9444, name: "Thessaloniki, Greece" },   
+                { lat: 38.7223, lng: -9.1393, name: "Lisbon, Portugal" },   
+                { lat: 59.9139, lng: 10.7522, name: "Oslo, Norway" },   
+                { lat: 9.0579, lng: 7.4951, name: "Abuja, Nigeria" },     
+                { lat: 25.0330, lng: 121.5654, name: "Taipei, Taiwan" },  
+                { lat: -22.3285, lng: 24.6849, name: "Gaborone, Botswana" },  
+                { lat: 35.6762, lng: 139.6503, name: "Yokohama, Japan" },  
+                { lat: 39.9334, lng: 32.8597, name: "Ankara, Turkey" },   
+                { lat: 37.5665, lng: 126.9780, name: "Seoul, South Korea" },  
+                { lat: 54.6872, lng: 25.2797, name: "Vilnius, Lithuania" },   
+                { lat: 1.3521, lng: 103.8198, name: "Singapore" },   
+                { lat: 14.7167, lng: -17.4677, name: "Dakar, Senegal" },  
+                { lat: -25.7461, lng: 28.1881, name: "Pretoria, South Africa" },  
+                { lat: 18.7357, lng: -70.1627, name: "Santo Domingo, Dominican Republic" },  
+                { lat: 16.8661, lng: -99.8836, name: "Acapulco, Mexico" },  
+                { lat: 17.3850, lng: 78.4867, name: "Hyderabad, India" },   
+                { lat: 42.6977, lng: 23.3242, name: "Sofia, Bulgaria" },   
+                { lat: 19.0759, lng: 72.8777, name: "Mumbai, India" },   
+                { lat: 41.0082, lng: 28.9784, name: "Istanbul, Turkey" },   
+                { lat: 35.2828, lng: -120.6596, name: "San Luis Obispo, USA" }, 
+                { lat: -41.2865, lng: 174.7762, name: "Wellington, New Zealand" }, 
+                { lat: 44.4268, lng: 26.1025, name: "Bucharest, Romania" },   
+                { lat: 29.7604, lng: -95.3698, name: "Houston, USA" },  
+                { lat: 36.8065, lng: 10.1815, name: "Tunis, Tunisia" },   
+                { lat: 32.7767, lng: -96.7970, name: "Dallas, USA" },  
+                { lat: -2.1962, lng: -79.8862, name: "Guayaquil, Ecuador" },  
+                { lat: -37.8136, lng: 144.9631, name: "Melbourne, Australia" }, 
+                { lat: 33.5731, lng: -7.5898, name: "Casablanca, Morocco" },   
+                { lat: 24.8861, lng: 67.0321, name: "Karachi, Pakistan" },   
+                { lat: -13.1631, lng: -72.5450, name: "Cusco, Peru" }, 
+                { lat: 52.2298, lng: 21.0122, name: "Warsaw, Poland" },   
+                { lat: 46.9481, lng: 7.4474, name: "Bern, Switzerland" },    
+                { lat: -16.5004, lng: -68.1500, name: "La Paz, Bolivia" }, 
+                { lat: 33.4484, lng: -112.0740, name: "Phoenix, USA" }, 
+                { lat: -5.0926, lng: -42.8016, name: "Teresina, Brazil" },  
+                { lat: 30.0444, lng: 31.2357, name: "Cairo, Egypt" },   
+                { lat: 35.9078, lng: 14.4536, name: "Valletta, Malta" },   
+                { lat: 43.6532, lng: -79.3832, name: "Toronto, Canada" },   
+                { lat: 34.0522, lng: -118.2437, name: "Los Angeles, USA" }, 
+                { lat: 51.1657, lng: 10.4515, name: "Germany (Central)" },   
+                { lat: 30.5728, lng: 104.0668, name: "Chengdu, China" },  
+                { lat: 43.6532, lng: -79.3832, name: "Toronto, Canada" },  
+                { lat: 48.2082, lng: 16.3738, name: "Vienna, Austria" },   
+                { lat: 31.9686, lng: -99.9018, name: "Texas, USA" },  
+                { lat: -23.5505, lng: -46.6333, name: "São Paulo, Brazil" }, 
+                { lat: 25.2048, lng: 55.2708, name: "Dubai, UAE" },   
+                { lat: 39.9526, lng: -75.1652, name: "Philadelphia, USA" },  
+                { lat: 52.3676, lng: 4.9041, name: "Amsterdam, Netherlands" },    
+                { lat: 59.9343, lng: 30.3351, name: "St. Petersburg, Russia" },   
+                { lat: 37.9838, lng: 23.7275, name: "Athens, Greece" },   
+                { lat: 38.2527, lng: -85.7585, name: "Louisville, USA" },  
+                { lat: 19.4326, lng: -99.1332, name: "Mexico City, Mexico" },  
+                { lat: 50.8503, lng: 4.3517, name: "Brussels, Belgium" },    
+                { lat: 42.3601, lng: -71.0589, name: "Boston, USA" },  
+                { lat: 43.0481, lng: -76.1474, name: "Syracuse, USA" },  
+                { lat: 29.4241, lng: -98.4936, name: "San Antonio, USA" },  
+                { lat: 27.1751, lng: 78.0421, name: "Agra, India (Taj Mahal)" },   
+                { lat: 52.3791, lng: 4.9009, name: "Utrecht, Netherlands" },    
+                { lat: 19.8672, lng: 85.8312, name: "Bhubaneswar, India" },   
+                { lat: 41.8310, lng: -87.6298, name: "Chicago, USA" },  
+                { lat: 40.4406, lng: -79.9959, name: "Pittsburgh, USA" },  
+                { lat: 36.0734, lng: -79.7910, name: "Greensboro, USA" },  
+                { lat: 22.5726, lng: 88.3639, name: "Kolkata, India" },   
+                { lat: 54.5260, lng: 15.2551, name: "Poland (Central)" },   
+                { lat: 43.1579, lng: -77.6109, name: "Rochester, USA" },  
+                { lat: 32.7157, lng: -117.1611, name: "San Diego, USA" }, 
+                { lat: 48.1351, lng: 11.5820, name: "Munich, Germany" },   
+                { lat: 39.7439, lng: -104.9903, name: "Denver, USA" },
+
+                // ---- 200 more cities (GeoNames, population over ~770,000) ----
+                { lat: 39.1422, lng: 117.1767, name: "Tianjin, China" },
+                { lat: 23.1167, lng: 113.2500, name: "Guangzhou, China" },
+                { lat: 23.7104, lng: 90.4074, name: "Dhaka, Bangladesh" },
+                { lat: 30.5833, lng: 114.2667, name: "Wuhan, China" },
+                { lat: 23.0180, lng: 113.7487, name: "Dongguan, China" },
+                { lat: 4.6097, lng: -74.0817, name: "Bogotá, Colombia" },
+                { lat: 29.5628, lng: 106.5528, name: "Chongqing, China" },
+                { lat: 33.3406, lng: 44.4009, name: "Baghdad, Iraq" },
+                { lat: 32.0617, lng: 118.7778, name: "Nanjing, China" },
+                { lat: 31.5580, lng: 74.3507, name: "Lahore, Pakistan" },
+                { lat: -33.4569, lng: -70.6483, name: "Santiago, Chile" },
+                { lat: 16.8053, lng: 96.1561, name: "Yangon, Myanmar" },
+                { lat: 13.0878, lng: 80.2785, name: "Chennai, India" },
+                { lat: 22.3384, lng: 91.8317, name: "Chittagong, Bangladesh" },
+                { lat: 31.2018, lng: 29.9158, name: "Alexandria, Egypt" },
+                { lat: 23.0258, lng: 72.5873, name: "Ahmedabad, India" },
+                { lat: 35.1017, lng: 129.0300, name: "Busan, South Korea" },
+                { lat: 5.3544, lng: -4.0017, name: "Abidjan, Côte d'Ivoire" },
+                { lat: 12.0001, lng: 8.5167, name: "Kano, Nigeria" },
+                { lat: 7.3776, lng: 3.9059, name: "Ibadan, Nigeria" },
+                { lat: 10.8230, lng: 106.6296, name: "Ho Chi Minh City, Vietnam" },
+                { lat: -33.9258, lng: 18.4232, name: "Cape Town, South Africa" },
+                { lat: 40.4165, lng: -3.7026, name: "Madrid, Spain" },
+                { lat: 39.0339, lng: 125.7543, name: "Pyongyang, North Korea" },
+                { lat: 34.5281, lng: 69.1723, name: "Kabul, Afghanistan" },
+                { lat: 21.1959, lng: 72.8302, name: "Surat, India" },
+                { lat: 21.4901, lng: 39.1862, name: "Jeddah, Saudi Arabia" },
+                { lat: 26.4652, lng: 80.3498, name: "Kanpur, India" },
+                { lat: 50.4547, lng: 30.5238, name: "Kyiv, Ukraine" },
+                { lat: -8.8368, lng: 13.2343, name: "Luanda, Angola" },
+                { lat: 9.0250, lng: 38.7469, name: "Addis Ababa, Ethiopia" },
+                { lat: -12.9711, lng: -38.5108, name: "Salvador, Brazil" },
+                { lat: 26.9196, lng: 75.7878, name: "Jaipur, India" },
+                { lat: -6.8235, lng: 39.2695, name: "Dar es Salaam, Tanzania" },
+                { lat: 30.5085, lng: 47.7804, name: "Basrah, Iraq" },
+                { lat: 34.6937, lng: 135.5022, name: "Osaka, Japan" },
+                { lat: 2.0371, lng: 45.3438, name: "Mogadishu, Somalia" },
+                { lat: 35.8703, lng: 128.5911, name: "Daegu, South Korea" },
+                { lat: 31.4155, lng: 73.0897, name: "Faisalabad, Pakistan" },
+                { lat: 38.4127, lng: 27.1384, name: "İzmir, Türkiye" },
+                { lat: 26.8393, lng: 80.9231, name: "Lucknow, India" },
+                { lat: -3.7172, lng: -38.5431, name: "Fortaleza, Brazil" },
+                { lat: 3.4372, lng: -76.5225, name: "Cali, Colombia" },
+                { lat: -7.2492, lng: 112.7508, name: "Surabaya, Indonesia" },
+                { lat: -19.9208, lng: -43.9378, name: "Belo Horizonte, Brazil" },
+                { lat: 36.3156, lng: 59.5680, name: "Mashhad, Iran" },
+                { lat: 10.6666, lng: -71.6124, name: "Maracaibo, Venezuela" },
+                { lat: 18.4719, lng: -69.8923, name: "Santo Domingo, Dominican Republic" },
+                { lat: 35.1815, lng: 136.9064, name: "Nagoya, Japan" },
+                { lat: -27.4679, lng: 153.0281, name: "Brisbane, Australia" },
+                { lat: 23.1330, lng: -82.3830, name: "Havana, Cuba" },
+                { lat: 43.2567, lng: 76.9286, name: "Almaty, Kazakhstan" },
+                { lat: 6.2518, lng: -75.5636, name: "Medellín, Colombia" },
+                { lat: 41.2647, lng: 69.2163, name: "Tashkent, Uzbekistan" },
+                { lat: 36.7323, lng: 3.0875, name: "Algiers, Algeria" },
+                { lat: 15.5518, lng: 32.5324, name: "Khartoum, Sudan" },
+                { lat: 5.5560, lng: -0.1969, name: "Accra, Ghana" },
+                { lat: 15.3547, lng: 44.2067, name: "Sanaa, Yemen" },
+                { lat: 33.8933, lng: 35.5016, name: "Beirut, Lebanon" },
+                { lat: -31.9522, lng: 115.8614, name: "Perth, Australia" },
+                { lat: 43.0667, lng: 141.3500, name: "Sapporo, Japan" },
+                { lat: 9.5350, lng: -13.6878, name: "Conakry, Guinea" },
+                { lat: 10.2354, lng: -67.5911, name: "Maracay, Venezuela" },
+                { lat: 3.5833, lng: 98.6667, name: "Medan, Indonesia" },
+                { lat: 53.9000, lng: 27.5667, name: "Minsk, Belarus" },
+                { lat: 36.3350, lng: 43.1189, name: "Mosul, Iraq" },
+                { lat: 53.5507, lng: 9.9930, name: "Hamburg, Germany" },
+                { lat: -25.4278, lng: -49.2731, name: "Curitiba, Brazil" },
+                { lat: -6.9222, lng: 107.6069, name: "Bandung, Indonesia" },
+                { lat: 34.0132, lng: -6.8326, name: "Rabat, Morocco" },
+                { lat: 41.3888, lng: 2.1590, name: "Barcelona, Spain" },
+                { lat: 36.2012, lng: 37.1612, name: "Aleppo, Syria" },
+                { lat: 45.5088, lng: -73.5878, name: "Montréal, Canada" },
+                { lat: -3.1019, lng: -60.0250, name: "Manaus, Brazil" },
+                { lat: 10.5264, lng: 7.4388, name: "Kaduna, Nigeria" },
+                { lat: 11.5625, lng: 104.9160, name: "Phnom Penh, Cambodia" },
+                { lat: 33.5102, lng: 36.2913, name: "Damascus, Syria" },
+                { lat: 32.6525, lng: 51.6746, name: "Isfahan, Iran" },
+                { lat: 22.6163, lng: 120.3133, name: "Kaohsiung, Taiwan" },
+                { lat: 20.6668, lng: -103.3918, name: "Guadalajara, Mexico" },
+                { lat: -25.2865, lng: -57.6470, name: "Asunción, Paraguay" },
+                { lat: -8.0539, lng: -34.8811, name: "Recife, Brazil" },
+                { lat: 36.3491, lng: 127.3849, name: "Daejeon, South Korea" },
+                { lat: 6.6885, lng: -1.6244, name: "Kumasi, Ghana" },
+                { lat: 6.1236, lng: 102.2433, name: "Kota Bharu, Malaysia" },
+                { lat: 35.0211, lng: 135.7538, name: "Kyoto, Japan" },
+                { lat: -2.9167, lng: 104.7458, name: "Palembang, Indonesia" },
+                { lat: 30.1968, lng: 71.4782, name: "Multan, Pakistan" },
+                { lat: 19.0379, lng: -98.2035, name: "Puebla, Mexico" },
+                { lat: 21.0245, lng: 105.8412, name: "Hanoi, Vietnam" },
+                { lat: 49.9808, lng: 36.2527, name: "Kharkiv, Ukraine" },
+                { lat: -31.4135, lng: -64.1810, name: "Córdoba, Argentina" },
+                { lat: 38.0800, lng: 46.2919, name: "Tabriz, Iran" },
+                { lat: 55.0415, lng: 82.9346, name: "Novosibirsk, Russia" },
+                { lat: 35.1547, lng: 126.9156, name: "Gwangju, South Korea" },
+                { lat: 40.1956, lng: 29.0601, name: "Bursa, Türkiye" },
+                { lat: -0.2298, lng: -78.5250, name: "Quito, Ecuador" },
+                { lat: 33.6000, lng: 130.4167, name: "Fukuoka, Japan" },
+                { lat: -18.9137, lng: 47.5361, name: "Antananarivo, Madagascar" },
+                { lat: 25.3924, lng: 68.3737, name: "Hyderabad, Pakistan" },
+                { lat: 10.1620, lng: -68.0076, name: "Valencia, Venezuela" },
+                { lat: 32.1557, lng: 74.1870, name: "Gujranwala, Pakistan" },
+                { lat: 10.9685, lng: -74.7813, name: "Barranquilla, Colombia" },
+                { lat: -11.6609, lng: 27.4794, name: "Lubumbashi, DR Congo" },
+                { lat: -17.7863, lng: -63.1812, name: "Santa Cruz de la Sierra, Bolivia" },
+                { lat: 0.3163, lng: 32.5822, name: "Kampala, Uganda" },
+                { lat: 56.8519, lng: 60.6122, name: "Yekaterinburg, Russia" },
+                { lat: 22.8098, lng: 89.5644, name: "Khulna, Bangladesh" },
+                { lat: 4.0483, lng: 9.7043, name: "Douala, Cameroon" },
+                { lat: 21.4266, lng: 39.8256, name: "Mecca, Saudi Arabia" },
+                { lat: -5.1486, lng: 119.4319, name: "Makassar, Indonesia" },
+                { lat: 31.7202, lng: -106.4608, name: "Ciudad Juárez, Mexico" },
+                { lat: 24.4686, lng: 39.6142, name: "Medina, Saudi Arabia" },
+                { lat: 3.8667, lng: 11.5167, name: "Yaoundé, Cameroon" },
+                { lat: 12.6500, lng: -8.0000, name: "Bamako, Mali" },
+                { lat: -6.9931, lng: 110.4208, name: "Semarang, Indonesia" },
+                { lat: 56.3287, lng: 44.0020, name: "Nizhny Novgorod, Russia" },
+                { lat: 31.9552, lng: 35.9450, name: "Amman, Jordan" },
+                { lat: 44.8040, lng: 20.4651, name: "Belgrade, Serbia" },
+                { lat: -34.9033, lng: -56.1882, name: "Montevideo, Uruguay" },
+                { lat: -15.4067, lng: 28.2871, name: "Lusaka, Zambia" },
+                { lat: 29.6103, lng: 52.5311, name: "Shiraz, Iran" },
+                { lat: 36.9862, lng: 35.3253, name: "Adana, Türkiye" },
+                { lat: 21.1291, lng: -101.6737, name: "León, Mexico" },
+                { lat: 18.5435, lng: -72.3388, name: "Port-au-Prince, Haiti" },
+                { lat: -34.9287, lng: 138.5986, name: "Adelaide, Australia" },
+                { lat: 34.0080, lng: 71.5785, name: "Peshawar, Pakistan" },
+                { lat: 7.0731, lng: 125.6128, name: "Davao, Philippines" },
+                { lat: 21.9747, lng: 96.0836, name: "Mandalay, Myanmar" },
+                { lat: 19.4517, lng: -70.6970, name: "Santiago de los Caballeros, Dominican Republic" },
+                { lat: -25.9655, lng: 32.5832, name: "Maputo, Mozambique" },
+                { lat: -32.9468, lng: -60.6393, name: "Rosario, Argentina" },
+                { lat: 50.0880, lng: 14.4208, name: "Prague, Czechia" },
+                { lat: 32.8874, lng: 13.1873, name: "Tripoli, Libya" },
+                { lat: 4.7774, lng: 7.0134, name: "Port Harcourt, Nigeria" },
+                { lat: 34.4000, lng: 132.4500, name: "Hiroshima, Japan" },
+                { lat: 25.6751, lng: -100.3185, name: "Monterrey, Mexico" },
+                { lat: 53.2001, lng: 50.1500, name: "Samara, Russia" },
+                { lat: 54.9924, lng: 73.3686, name: "Omsk, Russia" },
+                { lat: 6.3381, lng: 5.6258, name: "Benin City, Nigeria" },
+                { lat: 7.1608, lng: 124.4750, name: "Malingao, Philippines" },
+                { lat: 40.3777, lng: 49.8920, name: "Baku, Azerbaijan" },
+                { lat: 11.8469, lng: 13.1571, name: "Maiduguri, Nigeria" },
+                { lat: 55.7887, lng: 49.1221, name: "Kazan, Russia" },
+                { lat: 40.1811, lng: 44.5136, name: "Yerevan, Armenia" },
+                { lat: 12.3657, lng: -1.5339, name: "Ouagadougou, Burkina Faso" },
+                { lat: 37.0594, lng: 37.3825, name: "Gaziantep, Türkiye" },
+                { lat: 41.6941, lng: 44.8337, name: "Tbilisi, Georgia" },
+                { lat: 24.1469, lng: 120.6839, name: "Taichung, Taiwan" },
+                { lat: 48.4593, lng: 35.0386, name: "Dnipro, Ukraine" },
+                { lat: 37.3394, lng: -121.8950, name: "San Jose, USA" },
+                { lat: 48.0230, lng: 37.8022, name: "Donetsk, Ukraine" },
+                { lat: 51.0501, lng: -114.0853, name: "Calgary, Canada" },
+                { lat: 46.4775, lng: 30.7326, name: "Odessa, Ukraine" },
+                { lat: 14.6407, lng: -90.5133, name: "Guatemala City, Guatemala" },
+                { lat: 52.4814, lng: -1.8998, name: "Birmingham, UK" },
+                { lat: 12.1328, lng: -86.2504, name: "Managua, Nicaragua" },
+                { lat: -33.9611, lng: 25.6149, name: "Gqeberha (Port Elizabeth), South Africa" },
+                { lat: 34.0331, lng: -5.0003, name: "Fès, Morocco" },
+                { lat: 50.9333, lng: 6.9500, name: "Cologne, Germany" },
+                { lat: 35.5372, lng: 129.3167, name: "Ulsan, South Korea" },
+                { lat: 40.8522, lng: 14.2681, name: "Naples, Italy" },
+                { lat: 10.3997, lng: -75.5144, name: "Cartagena, Colombia" },
+                { lat: 6.3005, lng: -10.7969, name: "Monrovia, Liberia" },
+                { lat: 17.9970, lng: -76.7936, name: "Kingston, Jamaica" },
+                { lat: 36.1833, lng: 44.0119, name: "Erbil, Iraq" },
+                { lat: 30.2672, lng: -97.7431, name: "Austin, USA" },
+                { lat: 19.7450, lng: 96.1297, name: "Naypyidaw, Myanmar" },
+                { lat: -17.3895, lng: -66.1568, name: "Cochabamba, Bolivia" },
+                { lat: 34.6401, lng: 50.8764, name: "Qom, Iran" },
+                { lat: 42.8700, lng: 74.5900, name: "Bishkek, Kyrgyzstan" },
+                { lat: -32.8908, lng: -68.8272, name: "Mendoza, Argentina" },
+                { lat: 37.8713, lng: 32.4846, name: "Konya, Türkiye" },
+                { lat: -6.1360, lng: 23.5898, name: "Mbuji-Mayi, DR Congo" },
+                { lat: 45.0705, lng: 7.6868, name: "Turin, Italy" },
+                { lat: 30.3322, lng: -81.6556, name: "Jacksonville, USA" },
+                { lat: 53.4106, lng: -2.9779, name: "Liverpool, UK" },
+                { lat: 14.0818, lng: -87.2068, name: "Tegucigalpa, Honduras" },
+                { lat: 39.9612, lng: -82.9988, name: "Columbus, USA" },
+                { lat: 47.9077, lng: 106.8832, name: "Ulaanbaatar, Mongolia" },
+                { lat: 31.3190, lng: 48.6842, name: "Ahvaz, Iran" },
+                { lat: -16.3989, lng: -71.5350, name: "Arequipa, Peru" },
+                { lat: 31.6342, lng: -7.9999, name: "Marrakesh, Morocco" },
+                { lat: 32.7254, lng: -97.3208, name: "Fort Worth, USA" },
+                { lat: 39.7684, lng: -86.1580, name: "Indianapolis, USA" },
+                { lat: 39.4697, lng: -0.3774, name: "Valencia, Spain" },
+                { lat: 10.0647, lng: -69.3570, name: "Barquisimeto, Venezuela" },
+                { lat: 28.6353, lng: -106.0889, name: "Chihuahua, Mexico" },
+                { lat: 8.4871, lng: -13.2356, name: "Freetown, Sierra Leone" },
+                { lat: 31.7690, lng: 35.2163, name: "Jerusalem" },
+                { lat: -4.0547, lng: 39.6636, name: "Mombasa, Kenya" },
+                { lat: 10.3167, lng: 123.8907, name: "Cebu City, Philippines" },
+                { lat: 23.5841, lng: 58.4078, name: "Muscat, Oman" },
+                { lat: 47.8229, lng: 35.1903, name: "Zaporizhia, Ukraine" },
+                { lat: 43.2970, lng: 5.3811, name: "Marseille, France" },
+                { lat: -26.8241, lng: -65.2226, name: "San Miguel de Tucumán, Argentina" },
+                { lat: 34.7268, lng: 36.7234, name: "Homs, Syria" },
+                { lat: 13.5137, lng: 2.1098, name: "Niamey, Niger" },
+                { lat: 22.9908, lng: 120.2133, name: "Tainan, Taiwan" },
+                { lat: 51.7706, lng: 19.4739, name: "Łódź, Poland" }
+            ];
+        
+            // Pick a random location from the list
+            let randomIndex = Math.floor(Math.random() * landCoordinates.length);
+            let newLocation = landCoordinates[randomIndex];
+        
+            // Update map view
+            currentLat = newLocation.lat;
+            currentLng = newLocation.lng;
+            map.setView([currentLat, currentLng]);
+            updateMiniMap();
+            flashJumpDot(currentLat, currentLng);
+            showPlaceName('City', newLocation.name);
+        }
+
+        function landmarkJump() {
+            // Predefined land coordinates (major cities & remote land areas)
+            const landmarkCoordinates = [
+                { lat: 27.1751, lng: 78.0421, name: "Taj Mahal, India" },   
+                { lat: 48.8584, lng: 2.2945, name: "Eiffel Tower, France" },    
+                { lat: 40.6892, lng: -74.0445, name: "Statue of Liberty, USA" },  
+                { lat: 37.8199, lng: -122.4783, name: "Golden Gate Bridge, USA" }, 
+                { lat: 51.5007, lng: -0.1246, name: "Big Ben, UK" },   
+                { lat: 35.6895, lng: 139.6917, name: "Tokyo Tower, Japan" },  
+                { lat: 55.7516, lng: 37.6178, name: "Kremlin & Red Square, Russia" },   
+                { lat: 41.8902, lng: 12.4922, name: "Colosseum, Italy" },   
+                { lat: 48.8606, lng: 2.3376, name: "Louvre Museum, France" },    
+                { lat: -22.9519, lng: -43.2105, name: "Christ the Redeemer, Brazil" }, 
+                { lat: 30.3285, lng: 35.4444, name: "Petra, Jordan" },   
+                { lat: 29.9792, lng: 31.1342, name: "Great Pyramid of Giza, Egypt" },   
+                { lat: 40.4319, lng: 116.5704, name: "Great Wall of China" },  
+                { lat: 25.1972, lng: 55.2744, name: "Burj Khalifa, UAE" },   
+                { lat: -13.1631, lng: -72.5450, name: "Machu Picchu, Peru" }, 
+                { lat: 43.7230, lng: 10.3966, name: "Leaning Tower of Pisa, Italy" },   
+                { lat: 37.9715, lng: 23.7268, name: "Parthenon, Greece" },   
+                { lat: -33.8572, lng: 151.2153, name: "Sydney Opera House, Australia" }, 
+                { lat: 40.7488, lng: -73.9857, name: "Empire State Building, USA" },  
+                { lat: 27.9881, lng: 86.9250, name: "Mount Everest Base Camp, Nepal" },   
+                { lat: 41.9029, lng: 12.4534, name: "Vatican City, Vatican" },   
+                { lat: -15.9256, lng: -69.3354, name: "Lake Titicaca, Peru/Bolivia" }, 
+                { lat: 64.9631, lng: -19.0208, name: "Blue Lagoon, Iceland" },  
+                { lat: 45.4144, lng: 12.3474, name: "Grand Canal, Venice, Italy" },   
+                { lat: 34.1341, lng: -118.3215, name: "Hollywood Sign, USA" }, 
+                { lat: -3.0674, lng: 37.3556, name: "Mount Kilimanjaro, Tanzania" },   
+                { lat: 1.2833, lng: 103.8607, name: "Marina Bay Sands, Singapore" },   
+                { lat: 35.6586, lng: 139.7454, name: "Shibuya Crossing, Japan" },  
+                { lat: 39.9163, lng: 116.3972, name: "Forbidden City, China" },  
+                { lat: 45.8992, lng: 6.1294, name: "Mont Blanc, France/Italy" },    
+                { lat: 53.3498, lng: -6.2603, name: "Temple Bar, Dublin, Ireland" },   
+                { lat: -27.1252, lng: -109.3257, name: "Moai Statues, Easter Island, Chile" }, 
+                { lat: 51.1789, lng: -1.8262, name: "Stonehenge, UK" },   
+                { lat: 58.3019, lng: -134.4197, name: "Mendenhall Glacier, USA" }, 
+                { lat: -25.3444, lng: 131.0369, name: "Uluru (Ayers Rock), Australia" }, 
+                { lat: 38.6247, lng: -90.1848, name: "Gateway Arch, USA" },  
+                { lat: 59.9343, lng: 30.3351, name: "Winter Palace, Russia" },   
+                { lat: 37.6371, lng: -119.5644, name: "Yosemite National Park, USA" }, 
+                { lat: 20.6843, lng: -88.5678, name: "Chichen Itza, Mexico" },  
+                { lat: 60.3913, lng: 5.3221, name: "Bergen, Norway (Fjords)" },    
+                { lat: 46.9481, lng: 7.4474, name: "Zytglogge, Bern, Switzerland" },    
+                { lat: 35.0116, lng: 135.7681, name: "Fushimi Inari Shrine, Japan" },  
+                { lat: -0.8311, lng: 11.5213, name: "Loango National Park, Gabon" },   
+                { lat: 27.7114, lng: 85.3240, name: "Swayambhunath (Monkey Temple), Nepal" },   
+                { lat: 52.5200, lng: 13.4050, name: "Brandenburg Gate, Germany" },   
+                { lat: 14.6928, lng: -17.4467, name: "Dakar Grand Mosque, Senegal" },  
+                { lat: 35.0119, lng: -111.7325, name: "Grand Canyon, USA" }, 
+                { lat: 32.6581, lng: -16.9241, name: "Cabo Girão, Portugal" },  
+                { lat: -8.5207, lng: 179.1940, name: "Funafuti Atoll, Tuvalu" },   
+                { lat: -45.0312, lng: 168.6626, name: "Milford Sound, New Zealand" }, 
+                { lat: 35.3606, lng: 138.7274, name: "Mount Fuji, Japan" },  
+                { lat: 31.6056, lng: -8.0829, name: "Jardin Majorelle, Morocco" },   
+                { lat: 19.4326, lng: -99.1332, name: "Palacio de Bellas Artes, Mexico" },  
+                { lat: 25.2769, lng: 55.2962, name: "Dubai Fountain, UAE" },   
+                { lat: 64.1355, lng: -21.8954, name: "Hallgrímskirkja, Iceland" },  
+                { lat: -16.5004, lng: -68.1230, name: "Valle de la Luna, Bolivia" }, 
+                { lat: 60.1695, lng: 24.9354, name: "Helsinki Cathedral, Finland" },   
+                { lat: 41.9022, lng: 12.4563, name: "St. Peter's Basilica, Vatican" },   
+                { lat: -33.9249, lng: 18.4241, name: "Table Mountain, South Africa" },  
+                { lat: 45.4642, lng: 9.1900, name: "Milan Cathedral, Italy" },    
+                { lat: 59.3275, lng: 18.0724, name: "Vasa Museum, Sweden" },   
+                { lat: -37.8181, lng: 144.9668, name: "Federation Square, Australia" }, 
+                { lat: 34.9888, lng: 135.7485, name: "Arashiyama Bamboo Grove, Japan" },  
+                { lat: -41.1335, lng: 145.8446, name: "Cradle Mountain, Australia" }, 
+                { lat: 55.6761, lng: 12.5683, name: "Nyhavn, Denmark" },   
+                { lat: 14.5995, lng: 120.9842, name: "Intramuros, Philippines" },  
+                { lat: -22.9083, lng: -43.1964, name: "Sugarloaf Mountain, Brazil" }, 
+                { lat: 47.4979, lng: 19.0402, name: "Buda Castle, Hungary" },   
+                { lat: 35.0116, lng: 135.7681, name: "Kinkaku-ji (Golden Pavilion), Japan" },  
+                { lat: 39.9055, lng: 32.8625, name: "Anitkabir, Turkey" },   
+                { lat: 47.2692, lng: 11.4041, name: "Innsbruck Old Town, Austria" },   
+                { lat: 30.0444, lng: 31.2357, name: "Cairo Citadel, Egypt" },   
+                { lat: 39.9500, lng: -75.1667, name: "Liberty Bell, USA" },  
+                { lat: 38.7078, lng: -9.1366, name: "Belém Tower, Portugal" },   
+                { lat: 41.0053, lng: 28.9770, name: "Hagia Sophia, Turkey" },   
+                { lat: -3.4653, lng: -62.2159, name: "Amazon Rainforest, Brazil" },  
+                { lat: 48.2082, lng: 16.3738, name: "Schönbrunn Palace, Austria" },   
+                { lat: 45.0703, lng: 7.6869, name: "Mole Antonelliana, Italy" },    
+                { lat: 56.9496, lng: 24.1052, name: "Riga Old Town, Latvia" },   
+                { lat: 53.3498, lng: -6.2603, name: "Dublin Castle, Ireland" },   
+                { lat: 14.6349, lng: -90.5069, name: "Tikal, Guatemala" },  
+                { lat: 39.5734, lng: 2.6502, name: "Cathedral of Palma, Spain" },    
+                { lat: 49.2827, lng: -123.1207, name: "Capilano Suspension Bridge, Canada" }, 
+                { lat: 36.1070, lng: -112.1130, name: "Horseshoe Bend, USA" }, 
+                { lat: 50.0647, lng: 19.9450, name: "Wawel Castle, Poland" },   
+                { lat: -15.5950, lng: -56.0949, name: "Chapada dos Guimarães, Brazil" }, 
+                { lat: 13.4125, lng: 103.8666, name: "Angkor Wat, Cambodia" },  
+                { lat: 36.5312, lng: -121.9210, name: "17-Mile Drive, USA" }, 
+                { lat: 39.9334, lng: 32.8597, name: "Ankara Castle, Turkey" },   
+                { lat: 44.4142, lng: 8.9421, name: "Genoa Aquarium, Italy" },    
+                { lat: 43.7696, lng: 11.2558, name: "Ponte Vecchio, Italy" },   
+                { lat: -4.2903, lng: 15.2793, name: "Congo River Rapids, DRC" },   
+                { lat: 35.7325, lng: 139.7150, name: "Ghibli Museum, Japan" },  
+                { lat: 39.2969, lng: -106.8213, name: "Maroon Bells, USA" }, 
+                { lat: 24.7136, lng: 46.6753, name: "Kingdom Centre Tower, Saudi Arabia" },   
+                { lat: 39.4192, lng: -105.7697, name: "Mount Evans, USA" }, 
+                { lat: 50.0379, lng: 8.5622, name: "Palmengarten, Germany" },     
+                { lat: 25.1972, lng: 55.2744, name: "Burj Khalifa, UAE" },  
+                { lat: 64.9987, lng: -16.9981, name: "Svartifoss, Iceland" }, 
+                { lat: 48.8584, lng: 2.2945, name: "Eiffel Tower, France" },   
+                { lat: -13.1631, lng: -72.5450, name: "Machu Picchu, Peru" }, 
+                { lat: 41.8902, lng: 12.4922, name: "Colosseum, Italy" },  
+                { lat: 40.6892, lng: -74.0445, name: "Statue of Liberty, USA" }, 
+                { lat: 35.6895, lng: 139.6917, name: "Tokyo Tower, Japan" }, 
+                { lat: 27.1751, lng: 78.0421, name: "Taj Mahal, India" },  
+                { lat: 51.1789, lng: -1.8262, name: "Stonehenge, UK" },  
+                { lat: -22.9519, lng: -43.2105, name: "Christ the Redeemer, Brazil" }, 
+                { lat: 37.9715, lng: 23.7262, name: "Parthenon, Greece" },  
+                { lat: 41.4036, lng: 2.1744, name: "Sagrada Familia, Spain" },   
+                { lat: 40.4319, lng: 116.5704, name: "Great Wall of China" }, 
+                { lat: 55.7517, lng: 37.6176, name: "Red Square, Russia" },  
+                { lat: 52.5163, lng: 13.3777, name: "Brandenburg Gate, Germany" },  
+                { lat: -25.6953, lng: 27.2386, name: "Sun City, South Africa" }, 
+                { lat: -17.9243, lng: 25.8572, name: "Victoria Falls, Zambia/Zimbabwe" }, 
+                { lat: 37.7749, lng: -122.4194, name: "Golden Gate Bridge, USA" }, 
+                { lat: 35.2999, lng: -111.7225, name: "Meteor Crater, USA" }, 
+                { lat: 19.6915, lng: -98.8439, name: "Pyramid of the Sun, Mexico" }, 
+                { lat: 44.4279, lng: 110.0000, name: "Flaming Cliffs, Mongolia" }, 
+                { lat: 32.6509, lng: 51.6676, name: "Naqsh-e Jahan Square, Iran" },  
+                { lat: -33.8568, lng: 151.2153, name: "Sydney Opera House, Australia" }, 
+                { lat: 53.3498, lng: -6.2603, name: "Temple Bar, Ireland" },  
+                { lat: 59.9343, lng: 30.3351, name: "Church of the Savior on Spilled Blood, Russia" },  
+                { lat: 34.8115, lng: 135.5260, name: "Himeji Castle, Japan" }, 
+                { lat: 14.0739, lng: -87.1852, name: "Copan Ruins, Honduras" }, 
+                { lat: 21.1740, lng: -86.8466, name: "Chichen Itza, Mexico" }, 
+                { lat: 35.1856, lng: 33.3823, name: "Kyrenia Castle, Cyprus" },  
+                { lat: 50.0597, lng: 19.9332, name: "Main Market Square, Poland" },  
+                { lat: 30.3285, lng: 35.4444, name: "Petra, Jordan" },  
+                { lat: 48.8566, lng: 2.3522, name: "Louvre Museum, France" },   
+                { lat: 31.9686, lng: 35.9325, name: "Dead Sea, Jordan/Israel" },  
+                { lat: 33.8851, lng: 35.5134, name: "Jeita Grotto, Lebanon" },  
+                { lat: 47.5576, lng: 10.7498, name: "Neuschwanstein Castle, Germany" },  
+                { lat: 37.4344, lng: -122.1194, name: "Googleplex, USA" }, 
+                { lat: -3.0674, lng: 37.3556, name: "Mount Kilimanjaro, Tanzania" },  
+                { lat: -1.9441, lng: 30.0619, name: "Kigali Genocide Memorial, Rwanda" },  
+                { lat: 53.0749, lng: 8.8072, name: "Bremen Town Musicians, Germany" },   
+                { lat: -10.1718, lng: 123.6060, name: "Kelimutu Crater Lakes, Indonesia" }, 
+                { lat: 46.9511, lng: 7.4386, name: "Zytglogge, Switzerland" },   
+                { lat: 37.7937, lng: -122.3965, name: "Transamerica Pyramid, USA" }, 
+                { lat: 55.6761, lng: 12.5683, name: "The Little Mermaid, Denmark" },  
+                { lat: 21.4225, lng: 39.8262, name: "Masjid al-Haram, Saudi Arabia" },  
+                { lat: 40.7488, lng: -73.9854, name: "Empire State Building, USA" }, 
+                { lat: 39.9036, lng: 116.3914, name: "Forbidden City, China" }, 
+                { lat: 32.7765, lng: -79.9311, name: "Rainbow Row, USA" }, 
+                { lat: -16.5104, lng: -68.1584, name: "San Francisco Church, Bolivia" },
+
+                // ---- 200 more landmarks, chosen to be recognisable from the air ----
+                { lat: 29.9753, lng: 31.1376, name: "Great Sphinx of Giza, Egypt" },
+                { lat: 29.8713, lng: 31.2165, name: "Step Pyramid of Djoser, Saqqara, Egypt" },
+                { lat: 29.7904, lng: 31.2094, name: "Bent Pyramid, Dahshur, Egypt" },
+                { lat: 29.8086, lng: 31.2061, name: "Red Pyramid, Dahshur, Egypt" },
+                { lat: 25.7188, lng: 32.6573, name: "Karnak Temple, Luxor, Egypt" },
+                { lat: 22.3372, lng: 31.6258, name: "Abu Simbel Temples, Egypt" },
+                { lat: 23.9707, lng: 32.8781, name: "Aswan High Dam, Egypt" },
+                { lat: 21.1240, lng: -11.4010, name: "Richat Structure (Eye of the Sahara), Mauritania" },
+                { lat: 13.9053, lng: -4.5553, name: "Great Mosque of Djenné, Mali" },
+                { lat: -16.5222, lng: 28.7614, name: "Kariba Dam, Zambia/Zimbabwe" },
+                { lat: -20.2675, lng: 30.9338, name: "Great Zimbabwe Ruins, Zimbabwe" },
+                { lat: 12.0317, lng: 39.0411, name: "Church of St George, Lalibela, Ethiopia" },
+                { lat: 11.2150, lng: 35.0926, name: "Grand Ethiopian Renaissance Dam, Ethiopia" },
+                { lat: -3.1750, lng: 35.5878, name: "Ngorongoro Crater, Tanzania" },
+                { lat: 33.6083, lng: -7.6328, name: "Hassan II Mosque, Casablanca, Morocco" },
+                { lat: -24.7333, lng: 15.2917, name: "Sossusvlei Dunes, Namibia" },
+                { lat: 6.8109, lng: -5.2967, name: "Basilica of Our Lady of Peace, Yamoussoukro, Côte d'Ivoire" },
+                { lat: 16.9378, lng: 33.7489, name: "Pyramids of Meroë, Sudan" },
+                { lat: -1.5203, lng: 29.2497, name: "Nyiragongo Volcano, DR Congo" },
+                { lat: 14.8389, lng: -17.2342, name: "Lake Retba (Pink Lake), Senegal" },
+                { lat: 28.2724, lng: -16.6425, name: "Mount Teide, Tenerife, Spain" },
+                { lat: 51.5045, lng: -0.0865, name: "The Shard, London, UK" },
+                { lat: 51.5055, lng: -0.0754, name: "Tower Bridge, London, UK" },
+                { lat: 51.5014, lng: -0.1419, name: "Buckingham Palace, London, UK" },
+                { lat: 51.5033, lng: -0.1196, name: "London Eye, UK" },
+                { lat: 51.5560, lng: -0.2796, name: "Wembley Stadium, London, UK" },
+                { lat: 51.4839, lng: -0.6044, name: "Windsor Castle, UK" },
+                { lat: 56.0005, lng: -3.3880, name: "Forth Bridge, Scotland" },
+                { lat: 55.9486, lng: -3.1999, name: "Edinburgh Castle, Scotland" },
+                { lat: 51.4287, lng: -1.8542, name: "Avebury Stone Circle, UK" },
+                { lat: 51.5776, lng: -1.5668, name: "Uffington White Horse, UK" },
+                { lat: 55.2408, lng: -6.5116, name: "Giant's Causeway, Northern Ireland" },
+                { lat: 52.9715, lng: -9.4309, name: "Cliffs of Moher, Ireland" },
+                { lat: 51.7710, lng: -10.5390, name: "Skellig Michael, Ireland" },
+                { lat: 53.6947, lng: -6.4755, name: "Newgrange, Ireland" },
+                { lat: 48.6361, lng: -1.5115, name: "Mont-Saint-Michel, France" },
+                { lat: 48.8049, lng: 2.1204, name: "Palace of Versailles, France" },
+                { lat: 48.8738, lng: 2.2950, name: "Arc de Triomphe, Paris, France" },
+                { lat: 48.8530, lng: 2.3499, name: "Notre-Dame de Paris, France" },
+                { lat: 44.0778, lng: 3.0225, name: "Millau Viaduct, France" },
+                { lat: 43.2063, lng: 2.3637, name: "Cité de Carcassonne, France" },
+                { lat: 44.5893, lng: -1.2125, name: "Dune of Pilat, France" },
+                { lat: 53.0068, lng: 7.1915, name: "Bourtange Star Fort, Netherlands" },
+                { lat: 52.2955, lng: 5.1622, name: "Naarden Fortress, Netherlands" },
+                { lat: 50.8949, lng: 4.3415, name: "Atomium, Brussels, Belgium" },
+                { lat: 50.9413, lng: 6.9583, name: "Cologne Cathedral, Germany" },
+                { lat: 52.5186, lng: 13.3762, name: "Reichstag Building, Berlin, Germany" },
+                { lat: 52.4730, lng: 13.4030, name: "Tempelhof Airport, Berlin, Germany" },
+                { lat: 52.5208, lng: 13.4094, name: "Berlin TV Tower, Germany" },
+                { lat: 48.2188, lng: 11.6247, name: "Allianz Arena, Munich, Germany" },
+                { lat: 41.8861, lng: 12.4853, name: "Circus Maximus, Rome, Italy" },
+                { lat: 41.9031, lng: 12.4663, name: "Castel Sant'Angelo, Rome, Italy" },
+                { lat: 43.7731, lng: 11.2560, name: "Florence Cathedral (Duomo), Italy" },
+                { lat: 40.7489, lng: 14.4848, name: "Pompeii, Italy" },
+                { lat: 40.8213, lng: 14.4261, name: "Mount Vesuvius, Italy" },
+                { lat: 37.7510, lng: 14.9934, name: "Mount Etna, Sicily, Italy" },
+                { lat: 45.9054, lng: 13.3100, name: "Palmanova Star Fort, Italy" },
+                { lat: 37.1761, lng: -3.5881, name: "Alhambra, Granada, Spain" },
+                { lat: 40.4180, lng: -3.7143, name: "Royal Palace of Madrid, Spain" },
+                { lat: 41.3809, lng: 2.1228, name: "Camp Nou, Barcelona, Spain" },
+                { lat: 40.4531, lng: -3.6883, name: "Santiago Bernabéu Stadium, Madrid, Spain" },
+                { lat: 37.3772, lng: -5.9869, name: "Plaza de España, Seville, Spain" },
+                { lat: 43.2687, lng: -2.9340, name: "Guggenheim Museum Bilbao, Spain" },
+                { lat: 36.1440, lng: -5.3420, name: "Rock of Gibraltar" },
+                { lat: 38.6897, lng: -9.1774, name: "25 de Abril Bridge, Lisbon, Portugal" },
+                { lat: 45.9763, lng: 7.6586, name: "Matterhorn, Switzerland/Italy" },
+                { lat: 46.3624, lng: 14.0904, name: "Lake Bled Island, Slovenia" },
+                { lat: 39.7217, lng: 21.6306, name: "Meteora Monasteries, Greece" },
+                { lat: 36.4166, lng: 25.4310, name: "Santorini Caldera, Greece" },
+                { lat: 37.9310, lng: 22.9786, name: "Corinth Canal, Greece" },
+                { lat: 41.0457, lng: 29.0340, name: "Bosphorus Bridge, Istanbul, Türkiye" },
+                { lat: 38.6431, lng: 34.8289, name: "Göreme, Cappadocia, Türkiye" },
+                { lat: 37.9200, lng: 29.1200, name: "Pamukkale Travertines, Türkiye" },
+                { lat: 39.7016, lng: 44.2983, name: "Mount Ararat, Türkiye" },
+                { lat: 37.9395, lng: 27.3417, name: "Ephesus, Türkiye" },
+                { lat: 55.7033, lng: 37.5297, name: "Moscow State University, Russia" },
+                { lat: 59.8853, lng: 29.9086, name: "Peterhof Palace, Russia" },
+                { lat: 59.9871, lng: 30.1776, name: "Lakhta Center, St Petersburg, Russia" },
+                { lat: 51.3890, lng: 30.0992, name: "Chernobyl New Safe Confinement, Ukraine" },
+                { lat: 44.4275, lng: 26.0875, name: "Palace of the Parliament, Bucharest, Romania" },
+                { lat: 47.5071, lng: 19.0456, name: "Hungarian Parliament Building, Budapest, Hungary" },
+                { lat: 50.0909, lng: 14.4005, name: "Prague Castle, Czechia" },
+                { lat: 50.0865, lng: 14.4114, name: "Charles Bridge, Prague, Czechia" },
+                { lat: 54.0397, lng: 19.0279, name: "Malbork Castle, Poland" },
+                { lat: 42.6407, lng: 18.1077, name: "Dubrovnik Old Town, Croatia" },
+                { lat: 44.8654, lng: 15.5820, name: "Plitvice Lakes, Croatia" },
+                { lat: 55.5750, lng: 12.8270, name: "Øresund Bridge, Denmark/Sweden" },
+                { lat: 55.3420, lng: 11.0350, name: "Great Belt Bridge, Denmark" },
+                { lat: 58.9864, lng: 6.1903, name: "Preikestolen (Pulpit Rock), Norway" },
+                { lat: 62.1050, lng: 7.0940, name: "Geirangerfjord, Norway" },
+                { lat: 64.0485, lng: -16.1800, name: "Jökulsárlón Glacier Lagoon, Iceland" },
+                { lat: 25.1124, lng: 55.1390, name: "Palm Jumeirah, Dubai, UAE" },
+                { lat: 25.1412, lng: 55.1853, name: "Burj Al Arab, Dubai, UAE" },
+                { lat: 25.2228, lng: 55.1700, name: "The World Islands, Dubai, UAE" },
+                { lat: 24.4128, lng: 54.4750, name: "Sheikh Zayed Grand Mosque, Abu Dhabi, UAE" },
+                { lat: 24.4836, lng: 54.6075, name: "Ferrari World, Abu Dhabi, UAE" },
+                { lat: 26.1886, lng: 50.3370, name: "King Fahd Causeway, Saudi Arabia/Bahrain" },
+                { lat: 26.7917, lng: 37.9533, name: "Hegra (Mada'in Salih), Saudi Arabia" },
+                { lat: 31.7780, lng: 35.2354, name: "Dome of the Rock, Jerusalem" },
+                { lat: 31.3156, lng: 35.3536, name: "Masada, Israel" },
+                { lat: 29.9356, lng: 52.8913, name: "Persepolis, Iran" },
+                { lat: 35.6997, lng: 51.3380, name: "Azadi Tower, Tehran, Iran" },
+                { lat: 32.5422, lng: 44.4211, name: "Babylon, Iraq" },
+                { lat: 30.9627, lng: 46.1031, name: "Ziggurat of Ur, Iraq" },
+                { lat: 40.2525, lng: 58.4397, name: "Darvaza Gas Crater, Turkmenistan" },
+                { lat: 45.9200, lng: 63.3420, name: "Baikonur Cosmodrome, Kazakhstan" },
+                { lat: 39.6548, lng: 66.9757, name: "Registan, Samarkand, Uzbekistan" },
+                { lat: 34.8325, lng: 67.8256, name: "Bamiyan Buddha Niches, Afghanistan" },
+                { lat: 28.6562, lng: 77.2410, name: "Red Fort, Delhi, India" },
+                { lat: 31.6200, lng: 74.8765, name: "Golden Temple, Amritsar, India" },
+                { lat: 26.9855, lng: 75.8513, name: "Amber Fort, Jaipur, India" },
+                { lat: 22.5448, lng: 88.3426, name: "Victoria Memorial, Kolkata, India" },
+                { lat: 21.8380, lng: 73.7191, name: "Statue of Unity, Gujarat, India" },
+                { lat: 7.9570, lng: 80.7603, name: "Sigiriya Rock Fortress, Sri Lanka" },
+                { lat: 33.7295, lng: 73.0372, name: "Faisal Mosque, Islamabad, Pakistan" },
+                { lat: 31.5881, lng: 74.3099, name: "Badshahi Mosque, Lahore, Pakistan" },
+                { lat: 27.3290, lng: 68.1386, name: "Mohenjo-daro, Pakistan" },
+                { lat: 29.6578, lng: 91.1169, name: "Potala Palace, Lhasa, China" },
+                { lat: 30.8236, lng: 111.0036, name: "Three Gorges Dam, China" },
+                { lat: 39.9917, lng: 116.3906, name: "Bird's Nest Stadium, Beijing, China" },
+                { lat: 39.9152, lng: 116.4659, name: "CCTV Headquarters, Beijing, China" },
+                { lat: 39.8822, lng: 116.4066, name: "Temple of Heaven, Beijing, China" },
+                { lat: 39.9055, lng: 116.3976, name: "Tiananmen Square, Beijing, China" },
+                { lat: 39.5098, lng: 116.4105, name: "Beijing Daxing Airport, China" },
+                { lat: 31.2397, lng: 121.4998, name: "Oriental Pearl Tower, Shanghai, China" },
+                { lat: 31.2335, lng: 121.5055, name: "Shanghai Tower, China" },
+                { lat: 22.2800, lng: 113.8000, name: "Hong Kong–Zhuhai–Macau Bridge" },
+                { lat: 34.3841, lng: 109.2785, name: "Terracotta Army, Xi'an, China" },
+                { lat: 39.8016, lng: 98.2201, name: "Jiayuguan Fort, Great Wall, China" },
+                { lat: 29.5447, lng: 103.7733, name: "Leshan Giant Buddha, China" },
+                { lat: 22.3080, lng: 113.9185, name: "Hong Kong International Airport" },
+                { lat: 25.0340, lng: 121.5645, name: "Taipei 101, Taiwan" },
+                { lat: 37.5796, lng: 126.9770, name: "Gyeongbokgung Palace, Seoul, South Korea" },
+                { lat: 37.5126, lng: 127.1025, name: "Lotte World Tower, Seoul, South Korea" },
+                { lat: 35.7101, lng: 139.8107, name: "Tokyo Skytree, Japan" },
+                { lat: 35.6852, lng: 139.7528, name: "Imperial Palace, Tokyo, Japan" },
+                { lat: 34.4320, lng: 135.2304, name: "Kansai International Airport, Japan" },
+                { lat: 34.6873, lng: 135.5262, name: "Osaka Castle, Japan" },
+                { lat: 34.2959, lng: 132.3198, name: "Itsukushima Shrine, Miyajima, Japan" },
+                { lat: 34.5640, lng: 135.4873, name: "Daisen Kofun (Keyhole Tomb), Sakai, Japan" },
+                { lat: 32.8844, lng: 131.1040, name: "Mount Aso Crater, Japan" },
+                { lat: 21.1717, lng: 94.8585, name: "Bagan Temples, Myanmar" },
+                { lat: 16.7983, lng: 96.1497, name: "Shwedagon Pagoda, Yangon, Myanmar" },
+                { lat: -7.6079, lng: 110.2038, name: "Borobudur Temple, Indonesia" },
+                { lat: -7.7520, lng: 110.4915, name: "Prambanan Temple, Indonesia" },
+                { lat: -7.9425, lng: 112.9530, name: "Mount Bromo, Indonesia" },
+                { lat: -6.1020, lng: 105.4230, name: "Anak Krakatau, Indonesia" },
+                { lat: -6.1754, lng: 106.8272, name: "National Monument (Monas), Jakarta, Indonesia" },
+                { lat: -8.4140, lng: 116.4570, name: "Mount Rinjani Crater, Lombok, Indonesia" },
+                { lat: 3.1579, lng: 101.7116, name: "Petronas Twin Towers, Kuala Lumpur, Malaysia" },
+                { lat: 1.3644, lng: 103.9915, name: "Singapore Changi Airport" },
+                { lat: 16.9167, lng: 121.0583, name: "Banaue Rice Terraces, Philippines" },
+                { lat: 9.8297, lng: 124.1397, name: "Chocolate Hills, Bohol, Philippines" },
+                { lat: 13.2548, lng: 123.6858, name: "Mayon Volcano, Philippines" },
+                { lat: 20.9101, lng: 107.1839, name: "Ha Long Bay, Vietnam" },
+                { lat: 13.7500, lng: 100.4913, name: "Grand Palace, Bangkok, Thailand" },
+                { lat: -33.8523, lng: 151.2108, name: "Sydney Harbour Bridge, Australia" },
+                { lat: -38.6621, lng: 143.1051, name: "Twelve Apostles, Victoria, Australia" },
+                { lat: -34.0956, lng: 123.2028, name: "Lake Hillier, Australia" },
+                { lat: -25.3000, lng: 130.7333, name: "Kata Tjuta, Australia" },
+                { lat: -17.4500, lng: 128.4000, name: "Bungle Bungle Range, Australia" },
+                { lat: -19.1720, lng: 127.7950, name: "Wolfe Creek Crater, Australia" },
+                { lat: -30.7778, lng: 121.5047, name: "Super Pit Gold Mine, Kalgoorlie, Australia" },
+                { lat: -43.5950, lng: 170.1418, name: "Aoraki / Mount Cook, New Zealand" },
+                { lat: -39.1569, lng: 175.6321, name: "Mount Ngauruhoe, New Zealand" },
+                { lat: -16.5004, lng: -151.7415, name: "Bora Bora, French Polynesia" },
+                { lat: 40.7829, lng: -73.9654, name: "Central Park, New York, USA" },
+                { lat: 38.8719, lng: -77.0563, name: "The Pentagon, USA" },
+                { lat: 36.0160, lng: -114.7377, name: "Hoover Dam, USA" },
+                { lat: 43.8791, lng: -103.4591, name: "Mount Rushmore, USA" },
+                { lat: 37.8267, lng: -122.4230, name: "Alcatraz Island, USA" },
+                { lat: 36.1126, lng: -115.1767, name: "Las Vegas Strip (Bellagio), USA" },
+                { lat: 28.6083, lng: -80.6041, name: "Kennedy Space Center Launch Complex 39A, USA" },
+                { lat: 44.5251, lng: -110.8382, name: "Grand Prismatic Spring, Yellowstone, USA" },
+                { lat: 44.5902, lng: -104.7146, name: "Devils Tower, USA" },
+                { lat: 42.9446, lng: -122.1090, name: "Crater Lake, USA" },
+                { lat: 46.1912, lng: -122.1944, name: "Mount St. Helens, USA" },
+                { lat: 37.7459, lng: -119.5332, name: "Half Dome, Yosemite, USA" },
+                { lat: 36.9980, lng: -110.0985, name: "Monument Valley, USA" },
+                { lat: 40.5230, lng: -112.1510, name: "Bingham Canyon Mine, USA" },
+                { lat: 28.4177, lng: -81.5812, name: "Cinderella Castle, Walt Disney World, USA" },
+                { lat: 39.7950, lng: -86.2347, name: "Indianapolis Motor Speedway, USA" },
+                { lat: 47.6205, lng: -122.3493, name: "Space Needle, Seattle, USA" },
+                { lat: 43.0773, lng: -79.0757, name: "Niagara Falls (Horseshoe Falls), Canada/USA" },
+                { lat: 43.6426, lng: -79.3871, name: "CN Tower, Toronto, Canada" },
+                { lat: 51.3830, lng: -68.7000, name: "Manicouagan Crater, Canada" },
+                { lat: 19.3029, lng: -99.1505, name: "Estadio Azteca, Mexico City, Mexico" },
+                { lat: 8.9967, lng: -79.5917, name: "Panama Canal Miraflores Locks, Panama" },
+                { lat: 17.3157, lng: -87.5346, name: "Great Blue Hole, Belize" },
+                { lat: -22.9122, lng: -43.2302, name: "Maracanã Stadium, Rio de Janeiro, Brazil" },
+                { lat: -25.4080, lng: -54.5890, name: "Itaipu Dam, Brazil/Paraguay" },
+                { lat: -25.6953, lng: -54.4367, name: "Iguazu Falls (Devil's Throat), Argentina/Brazil" },
+                { lat: -15.7997, lng: -47.8641, name: "National Congress, Brasília, Brazil" },
+                { lat: -20.2422, lng: -67.6258, name: "Salar de Uyuni (Isla Incahuasi), Bolivia" },
+                { lat: -14.6922, lng: -75.1489, name: "Nazca Lines (Hummingbird), Peru" },
+                { lat: -50.4967, lng: -73.1377, name: "Perito Moreno Glacier, Argentina" },
+                { lat: -50.9423, lng: -73.4068, name: "Torres del Paine, Chile" },
+                { lat: -23.0229, lng: -67.7552, name: "ALMA Observatory, Chile" },
+                { lat: 5.9670, lng: -62.5362, name: "Angel Falls, Venezuela" },
+                { lat: -77.5300, lng: 167.1500, name: "Mount Erebus, Antarctica" }
+            ];
+        
+            // Pick a random location from the list
+            let randomIndex = Math.floor(Math.random() * landmarkCoordinates.length);
+            let newLocation = landmarkCoordinates[randomIndex];
+        
+            // Update map view
+            currentLat = newLocation.lat;
+            currentLng = newLocation.lng;
+            map.setView([currentLat, currentLng]);
+            updateMiniMap();
+            flashJumpDot(currentLat, currentLng);
+            showPlaceName('Landmark', newLocation.name);
+        }
+
+        // Small red dot at the exact jump coordinate, fading out over 0.3 s
+        function flashJumpDot(lat, lng) {
+            const dot = L.circleMarker([lat, lng], {
+                radius: 2.5,
+                color: 'white',        // thin white ring so it shows on dark and red maps
+                weight: 0.75,
+                fillColor: 'red',
+                fillOpacity: 1,
+                interactive: false,
+                className: 'jump-dot'
+            }).addTo(map);
+            // Wait two frames so the browser draws the dot before the fade starts
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                dot.getElement().classList.add('fade');
+            }));
+            setTimeout(() => map.removeLayer(dot), 400);   // remove after the fade
+        }
+
+        // Show the place name at the top centre, then fade it out
+        const PLACE_LABEL_SECONDS = 10;
+        let placeLabelTimeout;
+        function showPlaceName(kind, name) {
+            document.getElementById('place-kind').textContent = kind;
+            document.getElementById('place-name').textContent = name;
+            const label = document.getElementById('place-label');
+            label.classList.add('show');
+            clearTimeout(placeLabelTimeout);
+            placeLabelTimeout = setTimeout(() => label.classList.remove('show'), PLACE_LABEL_SECONDS * 1000);
+        }
+
+        function randomJump() {
+            currentLat = Math.random() * 170 - 85;
+            currentLng = Math.random() * 360 - 180;
+            map.setView([currentLat, currentLng]);
+            updateMiniMap();
+            flashJumpDot(currentLat, currentLng);
+            showPlaceName('Random location', formatLatLng(currentLat, currentLng));
+        }
+
+        // e.g. formatLatLng(-6.2088, 106.8456) -> "6.2088° S, 106.8456° E"
+        function formatLatLng(lat, lng) {
+            const latText = Math.abs(lat).toFixed(4) + '° ' + (lat >= 0 ? 'N' : 'S');
+            const lngText = Math.abs(lng).toFixed(4) + '° ' + (lng >= 0 ? 'E' : 'W');
+            return latText + ', ' + lngText;
+        }
+
+        // Speed changes for zooming are handled in onZoomEnd(),
+        // so buttons, mouse wheel, pinch and hold-to-zoom all behave the same
+        function zoomIn() {
+            map.zoomIn();
+        }
+
+        function zoomOut() {
+            map.zoomOut();
+        }
+
+        function startZooming(zoomIn) {
+            zoomInterval = setInterval(() => {
+                if (zoomIn) {
+                    map.zoomIn();
+                } else {
+                    map.zoomOut();
+                }
+            }, 200);
+        }
+
+        function stopZooming() {
+            clearInterval(zoomInterval);
+        }
+
+        function initMiniMap() {
+            window.miniMap = L.map('mini-map', {
+                center: [currentLat, currentLng],
+                zoom: 1,
+                zoomControl: false,
+                attributionControl: false
+            });
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(miniMap);
+            
+            window.miniMarker = L.circleMarker([currentLat, currentLng], {
+                color: 'red',
+                radius: 0.1,
+		weight: 1
+            }).addTo(miniMap);
+        }
+
+        function updateMiniMap() {
+            updateSpeedReadout();
+            miniMarker.setLatLng([currentLat, currentLng]);
+            miniMap.setView([currentLat, currentLng], 1);
+        }
+
+        window.onload = initMap;
+    </script>
+
+</body>
+</html>
