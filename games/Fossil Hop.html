@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fossil Hop</title>
+<meta name="claude:search" content="Fossil Hop is a local multiplayer endless runner for up to 16 players on one screen. Each player joins by pressing any key, mouse button or gamepad button, and that button makes their little pixel dinosaur jump over rocks, thorn bushes and bones while ducking under low meteors by staying on the ground. Clearing an obstacle is a point, crashing costs a point, and three crashes knock a dinosaur out. Highest score wins. Chunky monochrome pixel art with colored dinos.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain, chunky, retro handheld; the game is the decoration
+   COLOUR and TYPE: paper white and graphite grey, dinos are the only colour; Press Start 2P */
+:root{color-scheme:light;--bg:#f7f7f7;--ink:#535353;--mute:#8a8a8a;--line:#535353}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.7 "Press Start 2P",ui-monospace,monospace;overflow-x:clip;min-height:100vh}
+main{max-width:1060px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,12px) 40px}
+header{margin-bottom:14px}
+h1{font-size:clamp(22px,3.6vw,34px);line-height:1.2;margin:0 0 10px;color:var(--ink)}
+header p{margin:0;color:var(--mute);font-size:11px;line-height:1.9;max-width:860px}
+.cab{position:relative;border:4px solid var(--line);background:#fff}
+canvas{display:block;width:100%;aspect-ratio:16/9;background:#f7f7f7;touch-action:none;cursor:pointer;image-rendering:pixelated}
+.pads{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-top:12px}
+.pad{min-height:60px;padding:6px;font-size:9px;line-height:1.4;color:#fff;background:var(--c);border:3px solid var(--line);user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}
+.pad kbd{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;font-size:10px;background:#fff;color:var(--ink);padding:3px 6px}
+.pad.off{background:#e4e4e4;color:var(--mute);border-color:#cfcfcf}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center}
+.btn{appearance:none;border:3px solid var(--line);min-height:44px;padding:0 16px;font:inherit;font-size:11px;background:var(--ink);color:#fff;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--ink)}
+.btn:focus-visible{outline:3px solid #1e6fd9;outline-offset:2px}
+.row p{margin:0 0 0 auto;color:var(--mute);font-size:9px;line-height:1.9;max-width:520px}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);max-width:min(600px,92%);padding:12px 16px;background:#fff;border:3px solid var(--line);color:var(--ink);font-size:11px;line-height:1.8;text-align:center;display:none;pointer-events:none}
+.toast.on{display:block}
+@media(max-width:600px){.pads{grid-template-columns:repeat(4,minmax(0,1fr))}.row p{margin:0}}
+</style></head><body>
+<main>
+<header><h1>Fossil Hop</h1><p>Up to sixteen dinos. Press any key, mouse button or gamepad button to join, and that button is your jump. Hold it to jump higher. Clear an obstacle for +1, crash for -1. Three crashes and you're out. Highest score wins.</p></header>
+<div class="cab"><canvas id="c" aria-label="Fossil Hop game"></canvas><div class="toast" id="toast" role="status" aria-live="polite"></div></div>
+<div class="pads" id="pads"></div>
+<div class="row">
+<button class="btn" id="go">Start now</button>
+<button class="btn ghost" id="lobby">New lobby (Esc)</button>
+<button class="btn ghost" id="drift">Positions: Quick swap</button>
+<p>Up to 6 keyboard players, the rest on mouse buttons and gamepads. Alt, Ctrl, Shift, Win/Cmd, Tab, Esc and F-keys are left to the browser.</p>
+</div>
+</main>
+<script>
+{
+const GLIDE=.28,W=960,H=540,G=446,PX=3,SZ=16,DW=SZ*PX,GRAV=2600,JUMP=780,CUT=430,LIVES=3,INV=2;
+const INK='#535353',PAPER='#f7f7f7';
+
+/* ---------- sprites: 16x16, rows 0-12 body, 13-15 legs. e = 3x3 eye ---------- */
+const SPEC={
+ Raptor:{body:[
+ "........##......",
+ ".......########.",
+ ".......#eee#####",
+ ".......#eee#####",
+ ".......#eee#....",
+ ".......########.",
+ "......####......",
+ "#....#####......",
+ "##..#######.#...",
+ ".#########.##...",
+ "..########......",
+ "...######.......",
+ "....####........"],
+ legs:[["....#..#........","....#...##......","...##..........."],
+       ["....#..#........","...##..#........","......##........"],
+       ["....#..#........","....#..#........","....##.##......."]]},
+ Trike:{body:[
+ "................",
+ "................",
+ "................",
+ "..........#...#.",
+ ".........##..##.",
+ "........#######.",
+ "........##eee###",
+ "...#######eee###",
+ ".#########eee##.",
+ "##############..",
+ ".#############..",
+ "..###########...",
+ "..##########...."],
+ legs:[["..##.....##.....","..##......##....",".##........##..."],
+       ["...##...##......","....##..##......","....##.##......."],
+       ["..##.....##.....","..##.....##.....","..###....###...."]]},
+ Stego:{body:[
+ "................",
+ "................",
+ "...#...#...#....",
+ "..##..###..##...",
+ "..###########...",
+ ".#############..",
+ "###############.",
+ "##.#############",
+ "#.##########eee#",
+ "############eee#",
+ ".###########eee#",
+ "..##############",
+ "..##########...."],
+ legs:[["..##.....##.....","..##......##....",".##........##..."],
+       ["...##...##......","....##..##......","....##.##......."],
+       ["..##.....##.....","..##.....##.....","..###....###...."]]},
+ Bronto:{body:[
+ "..........######",
+ "..........#eee##",
+ "..........#eee##",
+ "..........#eee#.",
+ "..........#####.",
+ "..........###...",
+ ".........###....",
+ "........###.....",
+ "...########.....",
+ ".###########....",
+ "############....",
+ "..##########....",
+ "...#########...."],
+ legs:[["...##....##.....","...##.....##....","..##.......##..."],
+       ["....##..##......",".....##.##......",".....##.##......"],
+       ["...##....##.....","...##....##.....","...###...###...."]]},
+ Ankylo:{body:[
+ "................",
+ "................",
+ "................",
+ "................",
+ "................",
+ "................",
+ "....#.#.#.#.....",
+ "...###########..",
+ "##.#############",
+ "############eee#",
+ ".###########eee#",
+ "..##########eee#",
+ "...#############"],
+ legs:[["...##....##.....","...##.....##....","..##.......##..."],
+       ["....##..##......",".....##.##......",".....##.##......"],
+       ["...##....##.....","...##....##.....","...###...###...."]]}
+};
+const SPN=Object.keys(SPEC);
+const P=[
+ ['Red','#d62f35'],['Blue','#1e6fd9'],['Green','#23913f'],['Orange','#ef7a00'],
+ ['Purple','#7b2cbf'],['Teal','#0d9488'],['Pink','#db3d96'],['Gold','#c49100'],
+ ['Navy','#25357a'],['Lime','#5fa30a'],['Brown','#8d5a2b'],['Sky','#0796d8'],
+ ['Maroon','#8f1d2c'],['Olive','#6b7a12'],['Violet','#a855f7'],['Coal','#3a3a3a']
+].map(([c,col],i)=>({col,sp:SPN[i%SPN.length],name:c+' '+SPN[i%SPN.length]}));
+
+const cache={};
+function dinoCanvas(sp,frame,ex,col){
+ const k=sp+frame+ex+col;if(cache[k])return cache[k];
+ const s=SPEC[sp],rows=s.body.concat(s.legs[frame]),c=document.createElement('canvas');c.width=c.height=SZ;
+ const x=c.getContext('2d');let eye=null;
+ rows.forEach((r,y)=>{for(let i=0;i<SZ;i++){const ch=r[i];if(ch==='#'){x.fillStyle=col;x.fillRect(i,y,1,1)}else if(ch==='e'){x.fillStyle='#fff';x.fillRect(i,y,1,1);if(!eye)eye=[i,y]}}});
+ if(eye){x.fillStyle='#1c1c1c';const [a,b]=eye;
+  if(ex){for(const [u,v] of [[0,0],[2,0],[1,1],[0,2],[2,2]])x.fillRect(a+u,b+v,1,1)}else x.fillRect(a+1,b+1,1,1)}
+ return cache[k]=c;
+}
+function sprite(str,col){const rows=str.trim().split('\n').map(s=>s.trim()),c=document.createElement('canvas');c.width=rows[0].length;c.height=rows.length;const x=c.getContext('2d');x.fillStyle=col||INK;rows.forEach((r,y)=>{for(let i=0;i<r.length;i++)if(r[i]==='#')x.fillRect(i,y,1,1)});return c}
+
+const OBS={
+ rock:sprite(`
+...####...
+..######..
+.###.####.
+#####.####
+##########
+.##.######
+##########`),
+ boulder:sprite(`
+....#####....
+..#########..
+.####.######.
+.###.########
+#############
+#######.#####
+######.######
+.############
+#############
+#############`),
+ bush:sprite(`
+.....#..#.....
+..#...##...#..
+...#.####.#...
+#...######...#
+.#.########.#.
+..##########..
+#.##########.#
+.############.
+..##########..
+.############.
+###.######.###
+..##########..
+...########...
+....######....`),
+ bone:sprite(`
+##..##
+######
+.####.
+..##..
+..##..
+..##..
+..##..
+..##..
+..##..
+..##..
+..##..
+..##..
+.####.
+######
+##..##`),
+ meteor:sprite(`
+.####...........
+#######...#....#
+########.....#..
+#########..#..#.
+#########...#...
+########..#....#
+.#######.....#..
+.####...........`)
+};
+/* hitbox insets per obstacle: [left,top,right,bottom] in pixels */
+const OBH={rock:[3,3,3,0],boulder:[4,4,4,0],bush:[6,6,6,0],bone:[3,2,3,0],meteor:[4,4,10,4]};
+
+const cloudC=sprite(`
+.......######.......
+.....##......##.....
+...##..........###..
+.##...............#.
+#..................#
+####################`,'#d5d5d5');
+
+const MAXP=16,MAXKB=6,LABEL={};
+const BLOCK=new Set(['AltLeft','AltRight','MetaLeft','MetaRight','OSLeft','OSRight','ControlLeft','ControlRight','ShiftLeft','ShiftRight','Tab','Escape','CapsLock','NumLock','ScrollLock','PrintScreen','Pause','ContextMenu','Fn','FnLock','Power','Sleep','WakeUp','Unidentified','']);
+const NICE={' ':'Space',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',Enter:'Enter',Backspace:'Bksp',Delete:'Del',Insert:'Ins',Home:'Home',End:'End',PageUp:'PgUp',PageDown:'PgDn'};
+const GPN=['A','B','X','Y','LB','RB','LT','RT','Back','Start','L-stick','R-stick','D↑','D↓','D←','D→','Home'];
+const MB=['Left click','Middle click','Right click'];
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const padsEl=document.getElementById('pads');
+let roster=[],wins=[],held={},lobbyT=-1,hop=Array(16).fill(0),toastT=0,state='lobby',dinos=[],obs=[],el=0,speed=380,distNext=0,countT=0,overT=0,endT=-1,result=null,scroll=0,clock=0,best=0,lastKind='';
+const MODES=['Off','Quick swap','Slow drift'];let mode=1,slots=[],cleared=0,nextShuf=15,lastClr=0,avgGap=1.3;
+try{best=+localStorage.getItem('fossilhop-best')||0;const m=localStorage.getItem('fossilhop-mode');if(m!==null&&MODES[+m])mode=+m}catch(e){}
+const driftBtn=document.getElementById('drift');
+function syncDrift(){driftBtn.textContent='Positions: '+MODES[mode]}
+syncDrift();
+driftBtn.addEventListener('click',e=>{e.currentTarget.blur();mode=(mode+1)%3;syncDrift();if(state==='play')nextShuf=cleared+gapFor();try{localStorage.setItem('fossilhop-mode',mode)}catch(e){}});
+const clouds=Array.from({length:5},(_,k)=>({x:k*220+Math.random()*120,y:120+Math.random()*150}));
+const pebbles=Array.from({length:70},()=>({x:Math.random()*W,y:G+6+Math.floor(Math.random()*7)*6,w:[3,3,6,9][Math.random()*4|0]}));
+const hills=Array.from({length:12},(_,k)=>({x:k*170+Math.random()*60,h:30+Math.random()*60,w:120+Math.random()*120,v:Math.random()<.25}));
+
+/* ---------- audio ---------- */
+let ac=null;
+function tone(f1,f2,dur,type,vol){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f1,n);o.frequency.exponentialRampToValueAtTime(f2,n+dur);g.gain.setValueAtTime(vol,n);g.gain.exponentialRampToValueAtTime(.001,n+dur);o.connect(g).connect(ac.destination);o.start(n);o.stop(n+dur)}catch(e){}}
+const sfx={jump:i=>tone(300+i*40,700+i*50,.1,'square',.06),point:()=>tone(990,1480,.07,'square',.04),hit:()=>tone(240,90,.22,'square',.08),out:()=>tone(300,50,.45,'sawtooth',.1),drift:()=>{tone(330,500,.25,'triangle',.06);setTimeout(()=>tone(500,330,.25,'triangle',.05),200)},swap:()=>{tone(420,900,.09,'square',.07);setTimeout(()=>tone(900,420,.09,'square',.07),90);setTimeout(()=>tone(600,1200,.12,'square',.06),180)},win:()=>{tone(523,1046,.2,'square',.07);setTimeout(()=>tone(659,1318,.3,'square',.07),130)}};
+
+/* ---------- roster pads ---------- */
+const esc=t=>String(t).replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
+function syncPads(){padsEl.innerHTML=P.slice(0,Math.max(8,Math.min(16,roster.length+1))).map((p,i)=>{const c=roster[i];return `<div class="pad${c?'':' off'}" style="--c:${p.col}"><kbd>${c?esc(LABEL[c]):'?'}</kbd><span>P${i+1} ${c?p.name:'open'}</span></div>`}).join('')}
+syncPads();
+const toastEl=document.getElementById('toast');
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('on'),3200)}
+document.getElementById('go').addEventListener('click',e=>{e.currentTarget.blur();go()});
+document.getElementById('lobby').addEventListener('click',e=>{e.currentTarget.blur();toLobby()});
+const onBtn=e=>e.target&&e.target.closest&&e.target.closest('button');
+addEventListener('mousedown',e=>{if(e.button>2||onBtn(e))return;e.preventDefault();press('M'+e.button,MB[e.button])});
+addEventListener('mouseup',e=>release('M'+e.button));
+addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||onBtn(e))return;if(e.target===cv)e.preventDefault();press('T','Tap')});
+addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')release('T')});
+addEventListener('contextmenu',e=>{if(!onBtn(e))e.preventDefault()});
+addEventListener('auxclick',e=>e.preventDefault());
+addEventListener('blur',()=>{held={}});
+addEventListener('keydown',e=>{
+ if(e.code==='Escape'){toLobby();return}
+ if(BLOCK.has(e.code)||/^F\d+$/.test(e.code)||e.ctrlKey||e.altKey||e.metaKey)return;
+ e.preventDefault();
+ if(e.repeat)return;
+ const k=e.key||'';press('K:'+e.code,NICE[k]||(k.length===1?k.toUpperCase():(k||e.code).replace(/^(Key|Digit)/,'')));
+},{capture:true});
+addEventListener('keyup',e=>release('K:'+e.code),{capture:true});
+
+const gpPrev={};
+function pollPads(){let pads=[];try{pads=navigator.getGamepads?navigator.getGamepads():[]}catch(e){return}
+ for(const g of pads){if(!g)continue;g.buttons.forEach((b,n)=>{const id=`G${g.index}:${n}`,on=b.pressed||b.value>.5;if(on&&!gpPrev[id])press(id,`Pad ${g.index+1} ${GPN[n]||'B'+n}`);if(!on&&gpPrev[id])release(id);gpPrev[id]=on})}}
+
+function release(c){held[c]=false;const i=roster.indexOf(c);if(i<0||state!=='play')return;const d=dinos.find(d=>d.i===i);if(d&&d.alive&&d.vy<-CUT)d.vy=-CUT}
+function press(c,label){
+ held[c]=true;
+ let i=roster.indexOf(c);
+ if(i<0){
+  if(state==='play'||state==='count')return;
+  if(roster.length>=MAXP){toast(`All ${MAXP} spots are taken. Press Esc for a new lobby.`);return}
+  if(c.startsWith('K:')&&roster.filter(r=>r.startsWith('K:')).length>=MAXKB){toast(`The keyboard is full (${MAXKB} players). Join with a mouse button or a gamepad instead.`);return}
+  LABEL[c]=label;roster.push(c);wins.push(0);i=roster.length-1;syncPads();sfx.jump(i);hop[i]=1;
+  if(state==='lobby')lobbyT=3.5;
+  return;
+ }
+ if(state==='lobby'){if(hop[i]<=0)hop[i]=1;sfx.jump(i);lobbyT=Math.max(lobbyT,1.5);return}
+ if(state==='play'){const d=dinos.find(d=>d.i===i);if(d&&d.alive){if(d.ground){jump(d)}else d.buf=.14}return}
+ if(state==='over'&&overT>1)start();
+}
+function jump(d){d.vy=-JUMP;d.ground=false;d.buf=0;sfx.jump(d.i);if(!held[roster[d.i]])d.vy=-CUT}
+function go(){if(state==='lobby'){if(roster.length)start()}else if(state==='over'&&overT>.6)start()}
+function toLobby(){state='lobby';dinos=[];obs=[];roster=[];wins=[];held={};lobbyT=-1;syncPads()}
+
+function start(){
+ const n=roster.length,sp=n>1?Math.min(62,400/(n-1)):0;
+ dinos=roster.map((c,i)=>({i,x:60+i*sp,y:G,vy:0,ground:true,alive:true,score:0,crash:0,inv:0,buf:0,rot:0,run:Math.random(),fx:60+i*sp,tx:60+i*sp,gt:1,dur:1,quick:false}));
+ slots=dinos.map(d=>d.x);cleared=0;nextShuf=gapFor();lastClr=0;avgGap=1.3;
+ obs=[];el=0;speed=380;distNext=360;endT=-1;result=null;state='count';countT=2;lobbyT=-1;lastKind='';
+}
+
+function spawn(){
+ let kind,y=G;const r=Math.random();
+ if(el>8&&lastKind!=='meteor'&&r<.2)kind='meteor';
+ else if(r<.45)kind='rock';else if(r<.62)kind='boulder';else if(r<.82)kind='bush';else kind='bone';
+ let count=1;
+ if((kind==='rock'||kind==='bone')&&el>15&&Math.random()<.35)count=2;
+ if(kind==='rock'&&el>30&&Math.random()<.3)count=3;
+ const img=OBS[kind],w=img.width*PX,h=img.height*PX,gapPx=kind==='bone'?6:0;
+ if(kind==='meteor')y=G-46;
+ obs.push({kind,x:W+20,y,count,w:w*count+gapPx*(count-1),h,step:w+gapPx,hit:{},passed:{}});
+ lastKind=kind;
+ const air=2*JUMP/GRAV*speed;
+ distNext=obs[obs.length-1].w+Math.max(air*1.05,speed*(.75+Math.random()*.9))+(kind==='meteor'?speed*.35:0);
+}
+
+function boxD(d){return [d.x+9,d.y-43,d.x+39,d.y-2]}
+function boxO(o){const s=OBH[o.kind];return [o.x+s[0],o.y-o.h+s[1],o.x+o.w-s[2],o.y-s[3]]}
+const overlap=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
+
+function crash(d,o){
+ d.score--;d.crash++;o.hit[d.i]=1;
+ if(d.crash>=LIVES){d.alive=false;d.inv=0;d.vy=-420;d.ground=false;sfx.out();return}
+ d.inv=INV;sfx.hit();
+}
+
+function step(dt){
+ clock+=dt;
+ const flow=state==='play'?speed:state==='count'?0:90;
+ scroll+=flow*dt;
+ for(const c of clouds){c.x-=flow*.12*dt;if(c.x<-80){c.x=W+Math.random()*200;c.y=110+Math.random()*160}}
+ for(const p of pebbles){p.x-=flow*dt;if(p.x<-10){p.x=W+Math.random()*40}}
+ for(const h of hills){h.x-=flow*.3*dt;if(h.x+h.w<0){h.x+=12*170;h.h=30+Math.random()*60}}
+ for(let k=0;k<16;k++)hop[k]=Math.max(0,hop[k]-dt*2.2);
+ if(state==='lobby'&&lobbyT>=0){lobbyT-=dt;if(lobbyT<0)start();return}
+ if(state==='count'){countT-=dt;if(countT<=0)state='play';return}
+ if(state==='over'){overT+=dt;moveDead(dt,90);return}
+ if(state!=='play')return;
+ el+=dt;speed=Math.min(760,380+el*5);
+ distNext-=speed*dt;if(distNext<=0)spawn();
+ for(const o of obs)o.x-=speed*dt;
+ {const live=dinos.filter(d=>d.alive).sort((a,b)=>a.tx-b.tx);
+  if(live.length){const ref=live.length>4?live[Math.floor((live.length-1)/2)]:live[0];
+   for(const o of obs)if(!o.gone&&o.x+o.w<ref.x+9){o.gone=1;cleared++;if(cleared>1)avgGap+=(Math.min(4,el-lastClr)-avgGap)*.3;lastClr=el;
+    if(mode&&cleared>=nextShuf){nextShuf=cleared+gapFor();shuffle()}}}}
+ obs=obs.filter(o=>o.x+o.w>-60);
+ for(const d of dinos){
+  if(!d.alive)continue;
+  if(d.gt<1){d.gt=Math.min(1,d.gt+dt/d.dur);const e=d.gt*d.gt*(3-2*d.gt);d.x=d.fx+(d.tx-d.fx)*e}
+  d.inv=Math.max(0,d.inv-dt);d.buf=Math.max(0,d.buf-dt);d.run+=dt*speed/60;
+  if(!d.ground){d.vy+=GRAV*dt;d.y+=d.vy*dt;if(d.y>=G){d.y=G;d.vy=0;d.ground=true;if(d.buf>0&&held[roster[d.i]])jump(d)}}
+  const bd=boxD(d);
+  for(const o of obs){
+   if(o.hit[d.i]||o.passed[d.i])continue;
+   if(d.inv<=0&&!(d.quick&&d.gt<1)&&overlap(bd,boxO(o))){crash(d,o);if(!d.alive)break;continue}
+   if(o.x+o.w<d.x+9){o.passed[d.i]=1;d.score++;sfx.point()}
+  }
+ }
+ moveDead(dt,speed);
+ if(!dinos.some(d=>d.alive)&&endT<0)endT=.9;
+ if(endT>=0){endT-=dt;if(endT<0)finish()}
+}
+function shuffle(){
+ const live=dinos.filter(d=>d.alive);if(live.length<2)return;
+ const pos=live.map(d=>d.tx);let pick;
+ for(let t=0;t<30;t++){pick=[...pos].sort(()=>Math.random()-.5);if(pick.filter((x,j)=>x===pos[j]).length<=Math.floor(live.length/4))break}
+ const quick=mode===1,dur=quick?GLIDE:(5+Math.random()*5)*avgGap;
+ live.forEach((d,j)=>{d.fx=d.x;d.tx=pick[j];d.gt=0;d.dur=dur;d.quick=quick;if(!quick)return;
+  /* obstacles the dino skips over or lands on while moving right count as cleared */
+  if(d.tx>d.x)for(const o of obs)if(!o.hit[d.i]&&!o.passed[d.i]&&o.x+o.w>=d.x+9&&o.x<d.tx+39+speed*GLIDE){o.passed[d.i]=1;d.score++}});
+ if(quick)sfx.swap();else sfx.drift()}
+function gapFor(){return mode===2?10:13+Math.floor(Math.random()*5)}
+function moveDead(dt,v){for(const d of dinos)if(!d.alive){d.x-=v*dt;d.vy+=GRAV*.6*dt;d.y+=d.vy*dt;d.rot=Math.min(Math.PI,d.rot+dt*9);if(d.y>G+DW){d.y=G+DW;d.vy=0}}}
+
+function finish(){
+ state='over';overT=0;
+ if(dinos.length===1){const s=dinos[0].score;result={solo:true,score:s,newBest:s>best};if(s>best){best=s;try{localStorage.setItem('fossilhop-best',best)}catch(e){}}return}
+ const top=Math.max(...dinos.map(d=>d.score)),w=dinos.filter(d=>d.score===top);
+ if(w.length===1){wins[w[0].i]++;result={winner:w[0].i};sfx.win()}else result={draw:true};
+}
+
+/* ---------- drawing ---------- */
+function resize(){const d=Math.min(devicePixelRatio||1,2),r=cv.getBoundingClientRect();cv.width=Math.round(r.width*d);cv.height=Math.round(r.width*9/16*d)}
+new ResizeObserver(resize).observe(cv);
+const snap=v=>Math.round(v/PX)*PX;
+
+function drawDino(x,feetY,i,frame,xeyes,scale,flip){
+ const p=P[i],img=dinoCanvas(p.sp,frame,xeyes?1:0,p.col),s=(scale||1)*PX,w=SZ*s;
+ if(flip){ctx.save();ctx.translate(Math.round(x)+w/2,Math.round(feetY)-w/2);ctx.scale(1,-1);ctx.drawImage(img,-w/2,-w/2,w,w);ctx.restore();return}
+ ctx.drawImage(img,Math.round(x),Math.round(feetY-w),w,w);
+}
+
+function drawBg(){
+ ctx.fillStyle=PAPER;ctx.fillRect(0,0,W,H);
+ for(const h of hills){ctx.fillStyle='#ececec';
+  const steps=8,x0=snap(h.x);for(let k=0;k<steps;k++){const t=k/steps,hh=snap(h.h*Math.sin((t+.5/steps)*Math.PI));ctx.fillRect(x0+snap(k*h.w/steps),G-hh,snap(h.w/steps)+PX,hh)}
+  if(h.v){ctx.fillStyle='#dedede';const cx=x0+snap(h.w/2);ctx.fillRect(cx-PX*2,G-snap(h.h)-PX*3,PX*4,PX*3);ctx.fillRect(cx-PX,G-snap(h.h)-PX*7,PX*2,PX*2);ctx.fillRect(cx+PX,G-snap(h.h)-PX*11,PX*2,PX*2)}}
+ for(const c of clouds)ctx.drawImage(cloudC,snap(c.x),snap(c.y),cloudC.width*PX,cloudC.height*PX);
+ ctx.fillStyle=INK;ctx.fillRect(0,G-1,W,PX);
+ for(let x=-(snap(scroll)%240);x<W;x+=240){ctx.fillRect(x+40,G-1-PX,PX*3,PX);ctx.fillRect(x+170,G+2,PX*4,PX)}
+ for(const p of pebbles)ctx.fillRect(snap(p.x),p.y,p.w,PX);
+}
+function drawObs(){
+ for(const o of obs){const img=OBS[o.kind],w=img.width*PX,h=img.height*PX;
+  for(let k=0;k<o.count;k++)ctx.drawImage(img,snap(o.x+k*o.step),snap(o.y-h),w,h);
+  if(o.kind==='meteor'){ctx.fillStyle='#bdbdbd';for(let k=0;k<4;k++){const tx=snap(o.x+o.w+6+k*14+((clock*60+k*7)%9));ctx.fillRect(tx,snap(o.y-h/2-6+k%2*9),PX*(3-k%3),PX)}}}
+}
+
+function text(s,x,y,size,col,align,shadow){ctx.font=`${size}px "Press Start 2P",ui-monospace,monospace`;ctx.textAlign=align||'center';ctx.textBaseline='middle';if(shadow){ctx.fillStyle=shadow;ctx.fillText(s,x+PX,y+PX)}ctx.fillStyle=col;ctx.fillText(s,x,y)}
+function panel(x,y,w,h){ctx.fillStyle='#fff';ctx.fillRect(x,y,w,h);ctx.fillStyle=INK;ctx.fillRect(x,y,w,4);ctx.fillRect(x,y+h-4,w,4);ctx.fillRect(x,y,4,h);ctx.fillRect(x+w-4,y,4,h)}
+function frameOf(d){return d.ground?(Math.floor(d.run)%2):2}
+
+function hud(){
+ const n=dinos.length,per=n>8?8:n,two=n>8,ch=two?34:42,cw=Math.min(190,(W-24)/per-6);
+ dinos.forEach((d,k)=>{const p=P[d.i],x=12+(k%per)*(cw+6),y=10+Math.floor(k/per)*(ch+6);
+  ctx.fillStyle=d.alive?'#fff':'#ececec';ctx.fillRect(x,y,cw,ch);ctx.fillStyle=d.alive?p.col:'#c8c8c8';ctx.fillRect(x,y,cw,3);ctx.fillRect(x,y+ch-3,cw,3);ctx.fillRect(x,y,3,ch);ctx.fillRect(x+cw-3,y,3,ch);
+  drawDino(x+5,y+ch-4,d.i,2,!d.alive||d.inv>0,two?.5:.62);
+  text(String(d.score),x+cw-8,y+(two?13:15),cw<100?10:12,d.alive?INK:'#aaa','right');
+  for(let l=0;l<LIVES;l++){ctx.fillStyle=l<LIVES-d.crash?p.col:'#d6d6d6';ctx.fillRect(x+cw-10-(LIVES-1-l)*9,y+ch-(two?11:13),6,6)}
+  if(cw>=110)text('P'+(d.i+1),x+(two?34:40),y+(two?13:15),10,d.alive?p.col:'#aaa','left')});
+}
+function tag(d){if(dinos.length<2)return;text(String(d.i+1),d.x+DW/2,d.y-DW-12,dinos.length>8?8:10,P[d.i].col)}
+
+function lobby(){
+ const big=roster.length>=8,cols=8,cw=102,chh=big?112:150,top=big?140:186;
+ panel(60,big?34:44,840,big?426:404);
+ text('FOSSIL HOP',W/2,big?76:96,big?30:36,INK,'center','#d8d8d8');
+ text(big?'Keep joining with mouse or gamepad buttons':'Press any key, mouse or gamepad button to join',W/2,big?114:142,12,'#7a7a7a');
+ P.slice(0,big?16:8).forEach((p,i)=>{const x=78+(i%cols)*cw,y=top+Math.floor(i/cols)*(chh+8),c=roster[i];
+  ctx.fillStyle=c?'#fff':'#f3f3f3';ctx.fillRect(x,y,96,chh);ctx.fillStyle=c?p.col:'#dcdcdc';ctx.fillRect(x,y,96,3);ctx.fillRect(x,y+chh-3,96,3);ctx.fillRect(x,y,3,chh);ctx.fillRect(x+93,y,3,chh);
+  if(wins[i]&&!big)text(`${wins[i]} WIN${wins[i]>1?'S':''}`,x+48,y-12,9,INK);
+  if(c){const t=hop[i],jy=t>0?Math.sin((1-t)*Math.PI)*28:0,sc=big?.9:1.1,fy=y+(big?58:80);
+   ctx.fillStyle='#d0d0d0';ctx.fillRect(x+14,fy,68,PX);
+   drawDino(x+48-SZ*PX*sc/2,fy-jy,i,t>0?2:Math.floor(clock*6+i)%2,false,sc);
+   text('P'+(i+1),x+48,y+chh-(big?36:46),10,p.col);
+   let l=LABEL[c]||'?';ctx.font='8px "Press Start 2P",monospace';while(l.length>3&&ctx.measureText(l).width>86)l=l.slice(0,-2)+'…';text(l,x+48,y+chh-(big?18:24),8,INK)}
+  else text(roster.length===i?'NEXT':'OPEN',x+48,y+chh/2,9,'#b0b0b0')});
+ const n=roster.length;
+ text(`Positions: ${MODES[mode].toUpperCase()}  (button below the game)`,W/2,big?444:388,9,'#8a8a8a');
+ text(n?`Starting in ${Math.ceil(Math.max(0,lobbyT))}...  ${n} dino${n>1?'s':''} in`:'Waiting for the first dino',W/2,big?420:418,14,n?INK:'#7a7a7a');
+}
+
+function over(){
+ const big=dinos.length>8;panel(120,big?50:80,720,big?420:350);
+ if(result.solo){
+  text(result.newBest?'NEW BEST!':'GAME OVER',W/2,140,32,INK,'center','#d8d8d8');
+  drawDino(W/2-SZ*PX,250,dinos[0].i,2,true,2);
+  text(`${result.score} point${Math.abs(result.score)===1?'':'s'}  ·  best ${best}`,W/2,300,16,INK);
+ }else if(result.draw){
+  text('TIED AT THE TOP',W/2,big?110:150,28,INK,'center','#d8d8d8');text('Nobody takes the round',W/2,big?150:200,12,'#7a7a7a');
+ }else{
+  const p=P[result.winner];text(`${p.name.toUpperCase()} WINS`,W/2,big?100:140,26,p.col,'center','#d8d8d8');
+  const j=Math.abs(Math.sin(clock*5))*18;drawDino(W/2-SZ*PX,(big?210:240)-j,result.winner,2,false,2);
+ }
+ if(!result.solo){const s=[...dinos].sort((a,b)=>b.score-a.score||wins[b.i]-wins[a.i]);
+  s.forEach((d,k)=>{const row=Math.floor(k/8),inRow=Math.min(8,s.length-row*8),sp=Math.min(110,620/Math.max(1,inRow-1)),x=W/2-(inRow-1)*sp/2+(k%8)*sp,y=(big?262:290)+row*70;
+   text('P'+(d.i+1),x,y,12,P[d.i].col);text(`${d.score} pts`,x,y+22,10,INK);text(`${wins[d.i]} win${wins[d.i]===1?'':'s'}`,x,y+40,8,'#8a8a8a')})}
+ if(overT>.6)text('Any player button: run again  ·  Esc: new lobby',W/2,big?444:404,11,'#7a7a7a');
+}
+
+function draw(){
+ const s=cv.width/W;ctx.setTransform(s,0,0,s,0,0);ctx.imageSmoothingEnabled=false;
+ drawBg();drawObs();
+ if(state!=='lobby'){
+  for(const d of dinos)if(!d.alive)drawDino(d.x,d.y,d.i,2,true,1,true);
+  for(let k=dinos.length-1;k>=0;k--){const d=dinos[k];if(d.alive){drawDino(d.x,d.y,d.i,state==='play'?frameOf(d):2,d.inv>0);tag(d)}}
+  hud()}
+ if(state==='lobby')lobby();
+ if(state==='count'){text(String(Math.ceil(countT)),W/2,H/2-40,72,INK,'center','#d8d8d8');text('Get ready to jump!',W/2,H/2+30,16,'#7a7a7a')}
+ if(state==='play'&&el<1.1)text('RUN!',W/2,H/2-40,60,INK,'center','#d8d8d8');
+ if(state==='over')over();
+}
+
+let last=performance.now(),acc=0;const DT=1/120;
+function frame(now){pollPads();acc+=Math.min(.1,(now-last)/1000);last=now;while(acc>=DT){step(DT);acc-=DT}draw();requestAnimationFrame(frame)}
+resize();requestAnimationFrame(frame);
+if(location.protocol==='file:')window.__fh={get state(){return state},get dinos(){return dinos},get obs(){return obs},press,release};
+}
+</script>
+</body></html>
