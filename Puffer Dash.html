@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Puffer Dash</title>
-<meta name="claude:search" content="Puffer Dash is a local multiplayer party game for 1 to 6 players sharing one keyboard and mouse. Up to 16 players join by pressing any key, mouse button or gamepad button, and that button to puff a little fish upward and swim through gaps between sandstone reef columns on the sea floor. Crashing into a wall costs a point and makes the fish blink while briefly invincible; touching the sand knocks a fish out. When every fish is out, the highest score wins the round. A one-button side-scrolling arcade game in the tap-to-flap, dodge-the-gaps genre.">
+<meta name="claude:search" content="Puffer Dash is a local multiplayer party game for 1 to 6 players sharing one keyboard and mouse. Up to 16 players join by pressing any key, mouse button or gamepad button, and that button to puff a little fish upward and swim through gaps between sandstone reef columns on the sea floor. Crashing into a wall costs a point and gives the fish cross-out eyes while it is briefly invincible; touching the sand knocks a fish out. When every fish is out, the highest score wins the round. A one-button side-scrolling arcade game in the tap-to-flap, dodge-the-gaps genre.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
 <style>
@@ -259,8 +259,8 @@ function hud(){
  const n=fish.length,per=n>8?8:n,two=n>8,ch=two?32:40,cw=Math.min(200,(W-30)/per-6);
  fish.forEach((f,k)=>{const p=P[f.i],x=15+(k%per)*(cw+6),y=14+Math.floor(k/per)*(ch+6),cy=y+ch/2;
   rr(x,y,cw,ch,10);ctx.fillStyle=f.alive?'rgba(4,24,44,.6)':'rgba(4,24,44,.3)';ctx.fill();
-  ctx.globalAlpha=f.alive?1:.45;if(f.inv>0)ctx.filter='blur(2.5px)';drawFish(x+22,cy,0,p,0,!f.alive,two?.55:.7);ctx.filter='none';
-  text(cw<160?'P'+(f.i+1):p.name,x+42,cy,cw<120?16:20,p.col,'left');text(String(f.score),x+cw-9,cy,cw<120?19:26,'#fff','right');ctx.globalAlpha=1});
+  drawFish(x+22,cy,0,p,0,!f.alive||f.inv>0,two?.55:.7);
+  text(cw<160?'P'+(f.i+1):p.name,x+42,cy,cw<120?16:20,f.alive?p.col:'#6f8aa3','left');text(String(f.score),x+cw-9,cy,cw<120?19:26,f.alive?'#fff':'#6f8aa3','right')});
 }
 function tag(f){const x=f.x-38,y=f.y;ctx.beginPath();ctx.arc(x,y,10,0,7);ctx.fillStyle=P[f.i].dark;ctx.fill();text(String(f.i+1),x,y+1,13,'#fff')}
 
@@ -313,7 +313,7 @@ function over(){
 function draw(){
  const s=cv.width/W;ctx.setTransform(s,0,0,s,0,0);
  drawBg();drawGates();drawFloor();
- if(state!=='lobby'){for(const f of fish)if(!f.alive)drawFish(f.x,f.y,f.rot,P[f.i],0,true);for(const f of fish)if(f.alive){ctx.globalAlpha=f.inv>0&&Math.floor(f.inv*12)%2?.25:1;drawFish(f.x,f.y,f.rot,P[f.i],f.puff,false);if(fish.length>1)tag(f);ctx.globalAlpha=1}hud()}
+ if(state!=='lobby'){for(const f of fish)if(!f.alive)drawFish(f.x,f.y,f.rot,P[f.i],0,true);for(const f of fish)if(f.alive){drawFish(f.x,f.y,f.rot,P[f.i],f.puff,f.inv>0);if(fish.length>1)tag(f)}hud()}
  if(state==='lobby')lobby();
  if(state==='count'){const n=Math.ceil(countT);text(String(n),W/2,H/2-20,120,'#fff','#0a2c49');text('Get ready to puff!',W/2,H/2+60,28,'#cfe8ff','#0a2c49')}
  if(state==='play'&&el<1.2)text('Swim!',W/2,H/2-20,90,'#f1cf8c','#6d3a0c');
