@@ -1539,7 +1539,7 @@
         // ---- Hide Panel / auto-hide ----
         // Auto-hide: the panel fades out after a few seconds without activity and comes back
         // on any mouse movement, click, scroll, touch or key press.
-        const AUTO_HIDE_MS = 3000;
+        const AUTO_HIDE_MS = 2000;
         let autoHide = false;
         let hideTimer = null;
         let pointerOverPanel = false;
@@ -1603,15 +1603,60 @@
         const shortTime = sec => sec < 60 ? sec + 's' : (sec / 60) + 'm';
         const longTime  = sec => sec < 60 ? sec + ' seconds' : (sec / 60) + (sec === 60 ? ' minute' : ' minutes');
 
+        function runAuto(st) {
+            autoRunning = true;                     // marks labels from this action as "auto"
+            try { st.run(); } finally { autoRunning = false; }
+            st.lastRun = Date.now();
+        }
+
+        // ---- Shared jump clock ----
+        // Random, city and landmark auto jumps share one clock that ticks every 30 s.
+        // On each tick, every jump whose interval divides the elapsed time is "due", but only one
+        // jump happens: the one with the longest interval (it comes round least often).
+        // Example: random 1 min, city 5 min, landmark 10 min gives
+        //   random, random, random, random, city, random, random, random, random, landmark, ...
+        // If two due jumps have the same interval, they take turns.
+        // The map style auto timer is separate and runs on its own.
+        const JUMP_KEYS = ['random', 'city', 'landmark'];
+        const CLOCK_TICK_S = 30;                    // the shortest auto interval
+        let jumpClock = null;
+        let jumpTicks = 0;
+
+        function onJumpTick() {
+            jumpTicks++;
+            const elapsed = jumpTicks * CLOCK_TICK_S;
+            const due = JUMP_KEYS
+                .map(k => autoState[k])
+                .filter(st => { const sec = AUTO_STEPS[st.step]; return sec > 0 && elapsed % sec === 0; });
+            if (!due.length) return;
+            due.sort((a, b) => AUTO_STEPS[b.step] - AUTO_STEPS[a.step]     // longest interval first
+                            || (a.lastRun || 0) - (b.lastRun || 0));         // tie: whoever ran longest ago
+            runAuto(due[0]);
+        }
+
+        // Start the clock when the first jump timer is switched on; stop and reset it when all are off
+        function syncJumpClock() {
+            const anyOn = JUMP_KEYS.some(k => AUTO_STEPS[autoState[k].step] > 0);
+            if (anyOn && !jumpClock) {
+                jumpTicks = 0;
+                jumpClock = setInterval(onJumpTick, CLOCK_TICK_S * 1000);
+            } else if (!anyOn && jumpClock) {
+                clearInterval(jumpClock);
+                jumpClock = null;
+            }
+        }
+
         function cycleAuto(key) {
             const st = autoState[key];
             st.step = (st.step + 1) % AUTO_STEPS.length;
             const sec = AUTO_STEPS[st.step];
-            clearInterval(st.timer);
-            st.timer = sec ? setInterval(() => {
-                autoRunning = true;                 // marks labels from this action as "auto"
-                try { st.run(); } finally { autoRunning = false; }
-            }, sec * 1000) : null;
+
+            if (JUMP_KEYS.includes(key)) {
+                syncJumpClock();                    // jumps run on the shared clock
+            } else {
+                clearInterval(st.timer);            // map style keeps its own timer
+                st.timer = sec ? setInterval(() => runAuto(st), sec * 1000) : null;
+            }
 
             const btn = document.getElementById(st.btn);
             btn.textContent = sec ? '\u21bb ' + shortTime(sec) : '\u21bb';
