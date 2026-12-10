@@ -6,7 +6,7 @@ A collection of vibe-coded apps and games that might be slap or slop.
 {% assign files = site.static_files | where: "extname", ".html" | sort: "basename" -%}
 
 <details>
-  <summary><strong>Apps</strong></summary>
+  <summary><strong>🛠️ Apps</strong></summary>
   <ul>
   {% for file in files -%}
   {% if file.path contains '/apps/' -%}
@@ -17,7 +17,7 @@ A collection of vibe-coded apps and games that might be slap or slop.
 </details>
 
 <details>
-  <summary><strong>Games</strong></summary>
+  <summary><strong>🎮 Games</strong></summary>
   <ul>
   {% for file in files -%}
   {% if file.path contains '/games/' -%}
