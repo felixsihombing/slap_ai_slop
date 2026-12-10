@@ -18,20 +18,57 @@
         }
         .controls {
             position: absolute;
-            top: 70px;
+            top: 95px;                 /* just below the mini-map */
             right: 10px;
             display: flex;
             flex-direction: column;
             gap: 5px;
             z-index: 1000;
-            width: 110px;              /* fixed: buttons never resize when the speed text changes */
+            width: 136px;              /* fixed: buttons never resize when the speed text changes */
+            transition: opacity 0.3s;
         }
+        .controls.hidden {
+            opacity: 0;
+            pointer-events: none;      /* hidden panel can't be clicked by accident */
+        }
+        /* Small handle shown after Hide Panel, to bring the panel back */
+        #show-panel {
+            position: absolute;
+            top: 95px;                 /* just below the mini-map */
+            right: 10px;
+            z-index: 1000;
+            display: none;
+            width: 28px;
+            padding: 4px 0;
+            font-size: 12px;
+            opacity: 0.8;
+        }
+        #show-panel.visible { display: block; }
         .controls > * {
             box-sizing: border-box;
             width: 100%;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+        }
+        .btn-row {
+            display: flex;
+            gap: 3px;
+        }
+        .btn-row .main-btn {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .btn-row .auto-btn {
+            flex: 0 0 38px;            /* fixed width, so "off" and "10m" take the same space */
+            padding: 4px 2px;
+            font-variant-numeric: tabular-nums;
+        }
+        .auto-btn.on {
+            background: #2b7de9;       /* blue while an auto timer is running */
+            color: white;
         }
         button {
             padding: 4px 6px;
@@ -64,12 +101,16 @@
             background: rgba(0, 0, 0, 0.6);
             border-radius: 5px;
         }
+        #mini-map, #mini-map .leaflet-container, #mini-map .leaflet-interactive {
+            cursor: pointer !important;
+        }
         #mini-map {
             position: absolute;
             top: 10px;
             right: 10px;
-            width: 88px;
-            height: 50px;
+            box-sizing: border-box;    /* border counts inside the width, so edges line up with the panel */
+            width: 136px;              /* same as the panel */
+            height: 77px;              /* keeps the original 88 x 50 shape */
             border: 1px solid white;
             z-index: 1000;
             border-radius: 10px;
@@ -107,17 +148,32 @@
 </head>
 <body>
 
-    <div class="controls">
-        <button onclick="toggleMapStyle()">Switch Map Style</button>
-        <button onclick="togglePanning()">Pause</button>
+    <button id="show-panel" onclick="showPanelManual()" title="Show panel">&#9776;</button>
+
+    <div class="controls" id="controls">
+        <div class="btn-row">
+            <button class="main-btn" onclick="hidePanel()">Hide Panel</button>
+            <button class="auto-btn" id="auto-hide" onclick="toggleAutoHide()" title="Auto-hide panel: off">&#x21bb;</button>
+        </div>
+        <div class="btn-row">
+            <button class="main-btn" onclick="toggleMapStyle()">Switch Map Style</button>
+            <button class="auto-btn" id="auto-style" onclick="cycleAuto('style')" title="Auto-switch map style: off">&#x21bb;</button>
+        </div>
+        <button id="pauseBtn" onclick="togglePanning()">Resume</button>
         <button onclick="increaseSpeed()">Increase Speed</button>
         <button onclick="decreaseSpeed()">Decrease Speed</button>
         <div id="speed-readout" title="Ground speed of the auto-pan">Speed: –</div>
         <button onclick="changeDirection()">Change Direction</button>
         <button onclick="toggleFullscreen()">Fullscreen</button>
         <button onclick="randomJump()">Random Jump</button>
-        <button onclick="cityJump()">City Jump</button>
-        <button onclick="landmarkJump()">Landmark Jump</button>
+        <div class="btn-row">
+            <button class="main-btn" onclick="cityJump()">City Jump</button>
+            <button class="auto-btn" id="auto-city" onclick="cycleAuto('city')" title="Auto city jump: off">&#x21bb;</button>
+        </div>
+        <div class="btn-row">
+            <button class="main-btn" onclick="landmarkJump()">Landmark Jump</button>
+            <button class="auto-btn" id="auto-landmark" onclick="cycleAuto('landmark')" title="Auto landmark jump: off">&#x21bb;</button>
+        </div>
         <button onmousedown="startZooming(true)" onmouseup="stopZooming()" onmouseleave="stopZooming()" onclick="zoomIn()">Zoom In</button>
         <button onmousedown="startZooming(false)" onmouseup="stopZooming()" onmouseleave="stopZooming()" onclick="zoomOut()">Zoom Out</button>
     </div>
@@ -134,7 +190,8 @@
     <script>
         let currentLat = 51.752;
         let currentLng = -1.257;
-        let isPanning = true;
+        let isPanning = false;          // starts paused; press Resume to start moving
+        let wasPanningBeforeDrag = false;
         let speed = 0.0005;
         let directionAngle = 0;
         let isUserPanning = false;
@@ -216,14 +273,14 @@
 
             // Credits sit at the bottom left; the mini-map (OpenStreetMap) is credited there too
             map.attributionControl.setPosition('bottomleft');
-            window.MINIMAP_ATTR = 'Mini-map ' + OSM_ATTR;
-            map.attributionControl.addAttribution(MINIMAP_ATTR);
 
             arcgisLayer.addTo(map);
 
             window.panInterval = setInterval(panMap, 100);
 
+            // While dragging, auto-pan is held; afterwards it resumes only if it was running before
             map.on('mousedown', () => {
+                if (!isUserPanning) wasPanningBeforeDrag = isPanning;
                 isUserPanning = true;
                 togglePanning(false);
                 clearTimeout(panResumeTimeout);
@@ -232,23 +289,32 @@
             map.on('mouseup', () => {
                 isUserPanning = false;
                 updateCurrentLocation();
-                panResumeTimeout = setTimeout(() => {
-                    togglePanning(true);
-                }, 100);
+                if (wasPanningBeforeDrag) {
+                    panResumeTimeout = setTimeout(() => togglePanning(true), 100);
+                }
             });
 
             map.on('dragend', () => {
                 isUserPanning = false;
                 updateCurrentLocation();
-                panResumeTimeout = setTimeout(() => {
-                    togglePanning(true);
-                }, 500);
+                if (wasPanningBeforeDrag) {
+                    panResumeTimeout = setTimeout(() => togglePanning(true), 500);
+                }
             });
 
             lastZoom = map.getZoom();
             map.on('zoomend', onZoomEnd);
 
             initMiniMap();
+
+            const controls = document.getElementById('controls');
+            controls.addEventListener('mouseenter', () => { pointerOverPanel = true; });
+            controls.addEventListener('mouseleave', () => { pointerOverPanel = false; if (autoHide) scheduleHide(); });
+
+            // Announce the starting city, just like a City Jump
+            updateSpeedReadout();
+            flashJumpDot(currentLat, currentLng);
+            showPlaceName('City', 'Oxford, UK');
         }
 
         function panMap() {
@@ -276,7 +342,7 @@
 
         function togglePanning(state = !isPanning) {
             isPanning = state;
-            document.querySelector("button:nth-child(2)").textContent = isPanning ? "Pause" : "Resume";
+            document.getElementById("pauseBtn").textContent = isPanning ? "Pause" : "Resume";
             updateSpeedReadout();
         }
 
@@ -305,12 +371,20 @@
         }
 
         // Leaflet counts each add/remove, so only change the mini-map credit when it actually needs to
-        let minimapCredited = true;
-        function setMinimapCredit(show) {
-            if (show === minimapCredited) return;
-            if (show) map.attributionControl.addAttribution(MINIMAP_ATTR);
-            else map.attributionControl.removeAttribution(MINIMAP_ATTR);
-            minimapCredited = show;
+        // Inset map credit: skipped when the main map already shows the same source
+        const MINI_CREDITS = {
+            osm:  'Mini-map &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            esri: 'Mini-map tiles &copy; <a href="https://www.esri.com">Esri</a> &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+        };
+        let miniCreditShown = null;
+        function updateMinimapCredit() {
+            const sameAsMain = (miniStyle === 'osm' && currentMapStyle === 'osmLight') ||
+                               (miniStyle === 'esri' && currentMapStyle === 'arcgis');
+            const want = sameAsMain ? null : MINI_CREDITS[miniStyle];
+            if (want === miniCreditShown) return;      // Leaflet counts adds/removes, so only change when needed
+            if (miniCreditShown) map.attributionControl.removeAttribution(miniCreditShown);
+            if (want) map.attributionControl.addAttribution(want);
+            miniCreditShown = want;
         }
 
         // ---- Zoom ↔ speed ----
@@ -368,7 +442,7 @@
             map.addLayer(layerFor(next));
             currentMapStyle = next;
             // On the OpenStreetMap style the main credit already covers the mini-map
-            setMinimapCredit(next !== 'osmLight');
+            updateMinimapCredit();
             applyZoomForStyle(next);
             showPlaceName('Map source', MAP_STYLE_NAMES[next]);
         }
@@ -756,7 +830,325 @@
                 { lat: 34.7268, lng: 36.7234, name: "Homs, Syria" },
                 { lat: 13.5137, lng: 2.1098, name: "Niamey, Niger" },
                 { lat: 22.9908, lng: 120.2133, name: "Tainan, Taiwan" },
-                { lat: 51.7706, lng: 19.4739, name: "Łódź, Poland" }
+                { lat: 51.7706, lng: 19.4739, name: "Łódź, Poland" },
+
+                // ---- 316 more cities (GeoNames, population over 300,000) ----
+                { lat: 34.2583, lng: 108.9286, name: "Xi'an, China" },
+                { lat: 41.7922, lng: 123.4328, name: "Shenyang, China" },
+                { lat: 30.2936, lng: 120.1614, name: "Hangzhou, China" },
+                { lat: 45.7500, lng: 126.6500, name: "Harbin, China" },
+                { lat: 36.1853, lng: 117.1200, name: "Tai'an, China" },
+                { lat: 31.3041, lng: 120.5954, name: "Suzhou, China" },
+                { lat: 21.1463, lng: 79.0849, name: "Nagpur, India" },
+                { lat: 22.7179, lng: 75.8333, name: "Indore, India" },
+                { lat: 25.5941, lng: 85.1356, name: "Patna, India" },
+                { lat: 23.2547, lng: 77.4029, name: "Bhopal, India" },
+                { lat: 30.9120, lng: 75.8538, name: "Ludhiana, India" },
+                { lat: 8.7274, lng: 77.6838, name: "Tirunelveli, India" },
+                { lat: -1.4558, lng: -48.5044, name: "Belém, Brazil" },
+                { lat: -30.0328, lng: -51.2302, name: "Porto Alegre, Brazil" },
+                { lat: -16.6786, lng: -49.2539, name: "Goiânia, Brazil" },
+                { lat: 47.2313, lng: 39.7233, name: "Rostov-on-Don, Russia" },
+                { lat: 38.2667, lng: 140.8667, name: "Sendai, Japan" },
+                { lat: 55.1540, lng: 61.4291, name: "Chelyabinsk, Russia" },
+                { lat: 54.7431, lng: 55.9678, name: "Ufa, Russia" },
+                { lat: -22.9056, lng: -47.0608, name: "Campinas, Brazil" },
+                { lat: 48.7194, lng: 44.5018, name: "Volgograd, Russia" },
+                { lat: 33.8518, lng: 130.8503, name: "Kitakyushu, Japan" },
+                { lat: 58.0105, lng: 56.2502, name: "Perm, Russia" },
+                { lat: 11.1113, lng: 7.7227, name: "Zaria, Nigeria" },
+                { lat: -9.6658, lng: -35.7353, name: "Maceió, Brazil" },
+                { lat: 56.0184, lng: 92.8672, name: "Krasnoyarsk, Russia" },
+                { lat: -2.5297, lng: -44.3028, name: "São Luís, Brazil" },
+                { lat: 5.1066, lng: 7.3667, name: "Aba, Nigeria" },
+                { lat: -0.9492, lng: 100.3543, name: "Padang, Indonesia" },
+                { lat: 9.9285, lng: 8.8921, name: "Jos, Nigeria" },
+                { lat: 8.4966, lng: 4.5421, name: "Ilorin, Nigeria" },
+                { lat: -5.4292, lng: 105.2611, name: "Bandar Lampung, Indonesia" },
+                { lat: -6.5944, lng: 106.7892, name: "Bogor, Indonesia" },
+                { lat: 28.4199, lng: 70.3034, name: "Rahim Yar Khan, Pakistan" },
+                { lat: 34.7777, lng: 48.4717, name: "Hamadan, Iran" },
+                { lat: 20.9754, lng: -89.6170, name: "Mérida, Mexico" },
+                { lat: 26.4344, lng: 50.1033, name: "Dammam, Saudi Arabia" },
+                { lat: 34.3838, lng: 47.0553, name: "Kermanshah, Iran" },
+                { lat: 36.9081, lng: 30.6956, name: "Antalya, Türkiye" },
+                { lat: 50.0614, lng: 19.9366, name: "Kraków, Poland" },
+                { lat: 16.0678, lng: 108.2208, name: "Da Nang, Vietnam" },
+                { lat: -29.6168, lng: 30.3928, name: "Pietermaritzburg, South Africa" },
+                { lat: 6.1287, lng: 1.2215, name: "Lomé, Togo" },
+                { lat: -8.1160, lng: -79.0300, name: "Trujillo, Peru" },
+                { lat: -7.9797, lng: 112.6304, name: "Malang, Indonesia" },
+                { lat: 8.3512, lng: -62.6410, name: "Ciudad Guayana, Venezuela" },
+                { lat: -1.9500, lng: 30.0588, name: "Kigali, Rwanda" },
+                { lat: 56.9460, lng: 24.1059, name: "Riga, Latvia" },
+                { lat: 7.8526, lng: 3.9312, name: "Oyo, Nigeria" },
+                { lat: 30.1841, lng: 67.0014, name: "Quetta, Pakistan" },
+                { lat: 52.9536, lng: -1.1505, name: "Nottingham, UK" },
+                { lat: 37.9500, lng: 58.3833, name: "Ashgabat, Turkmenistan" },
+                { lat: 34.3700, lng: 73.4708, name: "Muzaffarabad, Azad Kashmir" },
+                { lat: 35.5650, lng: 45.4329, name: "Sulaymaniyah, Iraq" },
+                { lat: 22.1498, lng: -100.9792, name: "San Luis Potosí, Mexico" },
+                { lat: 21.8823, lng: -102.2826, name: "Aguascalientes, Mexico" },
+                { lat: 7.8939, lng: -72.5078, name: "Cúcuta, Colombia" },
+                { lat: 12.1067, lng: 15.0444, name: "N'Djamena, Chad" },
+                { lat: 49.8383, lng: 24.0232, name: "Lviv, Ukraine" },
+                { lat: 29.1026, lng: -110.9773, name: "Hermosillo, Mexico" },
+                { lat: 53.5501, lng: -113.4687, name: "Edmonton, Canada" },
+                { lat: 35.8219, lng: 127.1489, name: "Jeonju, South Korea" },
+                { lat: 25.4232, lng: -101.0053, name: "Saltillo, Mexico" },
+                { lat: 0.5167, lng: 101.4417, name: "Pekanbaru, Indonesia" },
+                { lat: 37.3828, lng: -5.9732, name: "Seville, Spain" },
+                { lat: 34.9833, lng: 138.3833, name: "Shizuoka, Japan" },
+                { lat: 24.3740, lng: 88.6011, name: "Rajshahi, Bangladesh" },
+                { lat: -1.2420, lng: 116.8942, name: "Balikpapan, Indonesia" },
+                { lat: -20.1500, lng: 28.5833, name: "Bulawayo, Zimbabwe" },
+                { lat: 45.8144, lng: 15.9780, name: "Zagreb, Croatia" },
+                { lat: 30.4202, lng: -9.5982, name: "Agadir, Morocco" },
+                { lat: 43.8486, lng: 18.3564, name: "Sarajevo, Bosnia and Herzegovina" },
+                { lat: -34.9215, lng: -57.9545, name: "La Plata, Argentina" },
+                { lat: 32.6278, lng: -115.4545, name: "Mexicali, Mexico" },
+                { lat: 6.4413, lng: 7.4988, name: "Enugu, Nigeria" },
+                { lat: 35.7673, lng: -5.7998, name: "Tangier, Morocco" },
+                { lat: 53.3830, lng: -1.4659, name: "Sheffield, UK" },
+                { lat: 32.8059, lng: 130.6918, name: "Kumamoto, Japan" },
+                { lat: 6.1128, lng: 125.1717, name: "General Santos, Philippines" },
+                { lat: 38.5358, lng: 68.7790, name: "Dushanbe, Tajikistan" },
+                { lat: 42.3314, lng: -83.0457, name: "Detroit, USA" },
+                { lat: 41.6561, lng: -0.8773, name: "Zaragoza, Spain" },
+                { lat: 4.5841, lng: 101.0829, name: "Ipoh, Malaysia" },
+                { lat: 18.0858, lng: -15.9785, name: "Nouakchott, Mauritania" },
+                { lat: -4.7761, lng: 11.8635, name: "Pointe-Noire, Republic of the Congo" },
+                { lat: 35.1495, lng: -90.0490, name: "Memphis, USA" },
+                { lat: 47.9097, lng: 33.3804, name: "Kryvyi Rih, Ukraine" },
+                { lat: 32.1149, lng: 20.0686, name: "Benghazi, Libya" },
+                { lat: 38.1320, lng: 13.3356, name: "Palermo, Italy" },
+                { lat: 6.9355, lng: 79.8487, name: "Colombo, Sri Lanka" },
+                { lat: -13.9669, lng: 33.7873, name: "Lilongwe, Malawi" },
+                { lat: 35.6991, lng: -0.6359, name: "Oran, Algeria" },
+                { lat: 37.9136, lng: 40.2172, name: "Diyarbakır, Türkiye" },
+                { lat: 34.6500, lng: 133.9333, name: "Okayama, Japan" },
+                { lat: 29.0769, lng: 48.0839, name: "Al Ahmadi, Kuwait" },
+                { lat: 47.0056, lng: 28.8575, name: "Chisinau, Moldova" },
+                { lat: 51.1000, lng: 17.0333, name: "Wrocław, Poland" },
+                { lat: 35.4042, lng: 8.1242, name: "Tébessa, Algeria" },
+                { lat: 45.5234, lng: -122.6762, name: "Portland, USA" },
+                { lat: 49.8844, lng: -97.1470, name: "Winnipeg, Canada" },
+                { lat: 35.4676, lng: -97.5164, name: "Oklahoma City, USA" },
+                { lat: 11.5890, lng: 43.1450, name: "Djibouti, Djibouti" },
+                { lat: 36.1750, lng: -115.1372, name: "Las Vegas, USA" },
+                { lat: 39.2904, lng: -76.6122, name: "Baltimore, USA" },
+                { lat: 14.7978, lng: 42.9545, name: "Hodeidah, Yemen" },
+                { lat: 51.4552, lng: -2.5966, name: "Bristol, UK" },
+                { lat: 13.5795, lng: 44.0209, name: "Taiz, Yemen" },
+                { lat: 34.7000, lng: 137.7333, name: "Hamamatsu, Japan" },
+                { lat: 24.4512, lng: 54.3970, name: "Abu Dhabi, UAE" },
+                { lat: 20.8648, lng: 106.6834, name: "Haiphong, Vietnam" },
+                { lat: 35.4681, lng: 44.3922, name: "Kirkuk, Iraq" },
+                { lat: 49.2497, lng: -123.1193, name: "Vancouver, Canada" },
+                { lat: 51.9225, lng: 4.4792, name: "Rotterdam, Netherlands" },
+                { lat: 37.2761, lng: 49.5886, name: "Rasht, Iran" },
+                { lat: 38.7322, lng: 35.4853, name: "Kayseri, Türkiye" },
+                { lat: 55.8651, lng: -4.2576, name: "Glasgow, UK" },
+                { lat: -28.0003, lng: 153.4309, name: "Gold Coast, Australia" },
+                { lat: 48.7823, lng: 9.1770, name: "Stuttgart, Germany" },
+                { lat: -15.7850, lng: 35.0085, name: "Blantyre, Malawi" },
+                { lat: 44.4048, lng: 8.9444, name: "Genoa, Italy" },
+                { lat: 0.3924, lng: 9.4536, name: "Libreville, Gabon" },
+                { lat: 30.2832, lng: 57.0788, name: "Kerman, Iran" },
+                { lat: -6.7714, lng: -79.8409, name: "Chiclayo, Peru" },
+                { lat: 37.5527, lng: 45.0761, name: "Urmia, Iran" },
+                { lat: 57.7072, lng: 11.9668, name: "Gothenburg, Sweden" },
+                { lat: 7.1254, lng: -73.1198, name: "Bucaramanga, Colombia" },
+                { lat: 1.5500, lng: 110.3333, name: "Kuching, Malaysia" },
+                { lat: 52.4069, lng: 16.9299, name: "Poznań, Poland" },
+                { lat: 36.7202, lng: -4.4203, name: "Málaga, Spain" },
+                { lat: 7.6939, lng: -5.0303, name: "Bouaké, Côte d'Ivoire" },
+                { lat: 12.0489, lng: 24.8807, name: "Nyala, Sudan" },
+                { lat: 15.3381, lng: 38.9318, name: "Asmara, Eritrea" },
+                { lat: 39.9183, lng: 127.5364, name: "Hamhung, North Korea" },
+                { lat: 20.0208, lng: -75.8267, name: "Santiago de Cuba, Cuba" },
+                { lat: -38.0004, lng: -57.5562, name: "Mar del Plata, Argentina" },
+                { lat: 29.3978, lng: 71.6752, name: "Bahawalpur, Pakistan" },
+                { lat: 29.4963, lng: 60.8629, name: "Zahedan, Iran" },
+                { lat: 12.7794, lng: 45.0367, name: "Aden, Yemen" },
+                { lat: 42.6727, lng: 21.1669, name: "Pristina, Kosovo" },
+                { lat: 53.0758, lng: 8.8072, name: "Bremen, Germany" },
+                { lat: 33.8935, lng: -5.5473, name: "Meknès, Morocco" },
+                { lat: 32.0859, lng: 72.6742, name: "Sargodha, Pakistan" },
+                { lat: 4.3612, lng: 18.5550, name: "Bangui, Central African Republic" },
+                { lat: 0.5153, lng: 25.1910, name: "Kisangani, DR Congo" },
+                { lat: 31.2653, lng: 32.3019, name: "Port Said, Egypt" },
+                { lat: 36.8120, lng: 34.6389, name: "Mersin, Türkiye" },
+                { lat: 21.2703, lng: 40.4158, name: "Taif, Saudi Arabia" },
+                { lat: -19.8436, lng: 34.8389, name: "Beira, Mozambique" },
+                { lat: 14.8500, lng: -15.8833, name: "Touba, Senegal" },
+                { lat: 46.8123, lng: -71.2145, name: "Québec, Canada" },
+                { lat: 13.6893, lng: -89.1872, name: "San Salvador, El Salvador" },
+                { lat: 22.2006, lng: 113.5461, name: "Macau" },
+                { lat: 43.2501, lng: -79.8496, name: "Hamilton, Canada" },
+                { lat: 52.3705, lng: 9.7332, name: "Hanover, Germany" },
+                { lat: 39.7767, lng: 30.5206, name: "Eskişehir, Türkiye" },
+                { lat: -24.7859, lng: -65.4117, name: "Salta, Argentina" },
+                { lat: 46.9659, lng: 31.9974, name: "Mykolaiv, Ukraine" },
+                { lat: 36.0292, lng: 129.3648, name: "Pohang, South Korea" },
+                { lat: 49.4542, lng: 11.0775, name: "Nuremberg, Germany" },
+                { lat: 19.6175, lng: 37.2164, name: "Port Sudan, Sudan" },
+                { lat: -31.6488, lng: -60.7087, name: "Santa Fe, Argentina" },
+                { lat: 15.5042, lng: -88.0250, name: "San Pedro Sula, Honduras" },
+                { lat: 29.9737, lng: 32.5263, name: "Suez, Egypt" },
+                { lat: 51.0509, lng: 13.7383, name: "Dresden, Germany" },
+                { lat: 32.0259, lng: 44.3462, name: "Najaf, Iraq" },
+                { lat: 47.0951, lng: 37.5413, name: "Mariupol, Ukraine" },
+                { lat: 52.4345, lng: 30.9754, name: "Gomel, Belarus" },
+                { lat: -33.0153, lng: 27.9116, name: "East London, South Africa" },
+                { lat: 9.5600, lng: 44.0650, name: "Hargeisa, Somalia" },
+                { lat: 32.4927, lng: 74.5313, name: "Sialkot, Pakistan" },
+                { lat: 37.2068, lng: 126.8169, name: "Hwaseong, South Korea" },
+                { lat: 41.9965, lng: 21.4314, name: "Skopje, North Macedonia" },
+                { lat: -26.6731, lng: 27.9261, name: "Vereeniging, South Africa" },
+                { lat: 45.7485, lng: 4.8467, name: "Lyon, France" },
+                { lat: -5.8962, lng: 22.4166, name: "Kananga, DR Congo" },
+                { lat: -29.1211, lng: 26.2140, name: "Bloemfontein, South Africa" },
+                { lat: 54.3523, lng: 18.6491, name: "Gdańsk, Poland" },
+                { lat: 35.1318, lng: 36.7578, name: "Hama, Syria" },
+                { lat: 51.2205, lng: 4.4003, name: "Antwerp, Belgium" },
+                { lat: 6.9103, lng: 122.0739, name: "Zamboanga, Philippines" },
+                { lat: 5.9749, lng: 116.0724, name: "Kota Kinabalu, Malaysia" },
+                { lat: 28.3998, lng: 36.5715, name: "Tabuk, Saudi Arabia" },
+                { lat: 53.7965, lng: -1.5478, name: "Leeds, UK" },
+                { lat: 38.7375, lng: 125.4078, name: "Nampo, North Korea" },
+                { lat: 10.6667, lng: 122.9500, name: "Bacolod City, Philippines" },
+                { lat: 48.5671, lng: 39.3171, name: "Luhansk, Ukraine" },
+                { lat: 49.8019, lng: 73.1021, name: "Karagandy, Kazakhstan" },
+                { lat: 36.3650, lng: 6.6147, name: "Constantine, Algeria" },
+                { lat: 4.8517, lng: 31.5825, name: "Juba, South Sudan" },
+                { lat: 37.1671, lng: 38.7939, name: "Şanlıurfa, Türkiye" },
+                { lat: 51.4800, lng: -3.1800, name: "Cardiff, UK" },
+                { lat: -31.5375, lng: -68.5364, name: "San Juan, Argentina" },
+                { lat: 8.4822, lng: 124.6472, name: "Cagayan de Oro, Philippines" },
+                { lat: 4.8133, lng: -75.6961, name: "Pereira, Colombia" },
+                { lat: 16.4905, lng: 97.6282, name: "Mawlamyine, Myanmar" },
+                { lat: 9.3014, lng: 13.3977, name: "Garoua, Cameroon" },
+                { lat: 37.9870, lng: -1.1300, name: "Murcia, Spain" },
+                { lat: -2.5167, lng: 32.9000, name: "Mwanza, Tanzania" },
+                { lat: 32.6160, lng: 44.0249, name: "Karbala, Iraq" },
+                { lat: 43.6043, lng: 1.4437, name: "Toulouse, France" },
+                { lat: 32.0809, lng: 34.7806, name: "Tel Aviv, Israel" },
+                { lat: 40.9983, lng: 71.6726, name: "Namangan, Uzbekistan" },
+                { lat: -27.9774, lng: 26.7351, name: "Welkom, South Africa" },
+                { lat: 11.2408, lng: -74.1990, name: "Santa Marta, Colombia" },
+                { lat: 30.9706, lng: 31.1669, name: "El Mahalla El Kubra, Egypt" },
+                { lat: 24.1554, lng: 47.3346, name: "Al Kharj, Saudi Arabia" },
+                { lat: 10.1363, lng: -64.6862, name: "Barcelona, Venezuela" },
+                { lat: 48.1482, lng: 17.1067, name: "Bratislava, Slovakia" },
+                { lat: -10.9830, lng: 26.7384, name: "Likasi, DR Congo" },
+                { lat: 25.6989, lng: 32.6421, name: "Luxor, Egypt" },
+                { lat: 4.4389, lng: -75.2322, name: "Ibagué, Colombia" },
+                { lat: 27.1810, lng: 31.1837, name: "Asyut, Egypt" },
+                { lat: -10.7148, lng: 25.4667, name: "Kolwezi, DR Congo" },
+                { lat: 44.6080, lng: 33.5213, name: "Sevastopol, Ukraine" },
+                { lat: 42.3000, lng: 69.6000, name: "Shymkent, Kazakhstan" },
+                { lat: 9.7457, lng: -63.1832, name: "Maturín, Venezuela" },
+                { lat: 31.5016, lng: 34.4667, name: "Gaza, Palestine" },
+                { lat: 33.5097, lng: 126.5219, name: "Jeju City, South Korea" },
+                { lat: 8.9936, lng: -79.5197, name: "Panama City, Panama" },
+                { lat: 53.4289, lng: 14.5530, name: "Szczecin, Poland" },
+                { lat: 34.6814, lng: -1.9086, name: "Oujda, Morocco" },
+                { lat: -27.7580, lng: 29.9318, name: "Newcastle, South Africa" },
+                { lat: 24.8036, lng: 120.9686, name: "Hsinchu, Taiwan" },
+                { lat: -6.1639, lng: 39.1979, name: "Zanzibar, Tanzania" },
+                { lat: 15.4510, lng: 36.4000, name: "Kassala, Sudan" },
+                { lat: 39.5694, lng: 2.6502, name: "Palma, Spain" },
+                { lat: -12.8024, lng: 28.2132, name: "Kitwe, Zambia" },
+                { lat: 31.0580, lng: 46.2573, name: "Nasiriyah, Iraq" },
+                { lat: -12.9587, lng: 28.6366, name: "Ndola, Zambia" },
+                { lat: 59.4370, lng: 24.7535, name: "Tallinn, Estonia" },
+                { lat: 5.9597, lng: 10.1460, name: "Bamenda, Cameroon" },
+                { lat: 13.1842, lng: 30.2167, name: "El Obeid, Sudan" },
+                { lat: 5.8402, lng: 118.1179, name: "Sandakan, Malaysia" },
+                { lat: 26.3260, lng: 43.9750, name: "Buraydah, Saudi Arabia" },
+                { lat: 31.6133, lng: 65.7101, name: "Kandahar, Afghanistan" },
+                { lat: 23.4619, lng: 91.1850, name: "Comilla, Bangladesh" },
+                { lat: -15.1165, lng: 39.2666, name: "Nampula, Mozambique" },
+                { lat: 11.8636, lng: -15.5977, name: "Bissau, Guinea-Bissau" },
+                { lat: 10.6969, lng: 122.5644, name: "Iloilo, Philippines" },
+                { lat: 18.3000, lng: 42.7333, name: "Khamis Mushait, Saudi Arabia" },
+                { lat: -27.4606, lng: -58.9839, name: "Resistencia, Argentina" },
+                { lat: 32.3753, lng: 15.0925, name: "Misrata, Libya" },
+                { lat: 6.4485, lng: 2.3557, name: "Abomey-Calavi, Benin" },
+                { lat: 1.2136, lng: -77.2811, name: "Pasto, Colombia" },
+                { lat: 28.0997, lng: -15.4134, name: "Las Palmas de Gran Canaria, Spain" },
+                { lat: -12.0651, lng: -75.2049, name: "Huancayo, Peru" },
+                { lat: 41.3275, lng: 19.8189, name: "Tirana, Albania" },
+                { lat: 54.9027, lng: 23.9096, name: "Kaunas, Lithuania" },
+                { lat: 2.7297, lng: 101.9381, name: "Seremban, Malaysia" },
+                { lat: 49.1952, lng: 16.6080, name: "Brno, Czechia" },
+                { lat: 53.9168, lng: 30.3449, name: "Mogilev, Belarus" },
+                { lat: -35.2835, lng: 149.1281, name: "Canberra, Australia" },
+                { lat: 53.1235, lng: 18.0076, name: "Bydgoszcz, Poland" },
+                { lat: 3.8077, lng: 103.3260, name: "Kuantan, Malaysia" },
+                { lat: 44.4938, lng: 11.3387, name: "Bologna, Italy" },
+                { lat: 36.8065, lng: 127.1522, name: "Cheonan, South Korea" },
+                { lat: 14.0349, lng: 35.3834, name: "Al Qadarif, Sudan" },
+                { lat: -43.5333, lng: 172.6333, name: "Christchurch, New Zealand" },
+                { lat: 9.4008, lng: -0.8393, name: "Tamale, Ghana" },
+                { lat: 11.1771, lng: -4.2979, name: "Bobo-Dioulasso, Burkina Faso" },
+                { lat: 44.6464, lng: -63.5729, name: "Halifax, Canada" },
+                { lat: 42.9000, lng: 71.3667, name: "Taraz, Kazakhstan" },
+                { lat: 8.6226, lng: -70.2075, name: "Barinas, Venezuela" },
+                { lat: 25.7895, lng: 55.9432, name: "Ras Al Khaimah, UAE" },
+                { lat: 23.9769, lng: 121.6044, name: "Hualien City, Taiwan" },
+                { lat: 43.7792, lng: 11.2463, name: "Florence, Italy" },
+                { lat: 21.3808, lng: -77.9169, name: "Camagüey, Cuba" },
+                { lat: 51.1801, lng: 71.4460, name: "Astana, Kazakhstan" },
+                { lat: 13.1629, lng: 32.6635, name: "Kosti, Sudan" },
+                { lat: 25.2855, lng: 51.5310, name: "Doha, Qatar" },
+                { lat: 25.7466, lng: 89.2517, name: "Rangpur, Bangladesh" },
+                { lat: 55.1904, lng: 30.2049, name: "Vitebsk, Belarus" },
+                { lat: 47.3667, lng: 8.5500, name: "Zurich, Switzerland" },
+                { lat: -3.3667, lng: 36.6833, name: "Arusha, Tanzania" },
+                { lat: 42.1500, lng: 24.7500, name: "Plovdiv, Bulgaria" },
+                { lat: 35.5317, lng: 35.7901, name: "Latakia, Syria" },
+                { lat: 13.4383, lng: -16.6781, name: "Serekunda, The Gambia" },
+                { lat: 43.7031, lng: 7.2661, name: "Nice, France" },
+                { lat: 37.9708, lng: 126.5544, name: "Kaesong, North Korea" },
+                { lat: 8.1292, lng: -63.5409, name: "Ciudad Bolívar, Venezuela" },
+                { lat: 9.9333, lng: -84.0833, name: "San José, Costa Rica" },
+                { lat: -3.3819, lng: 29.3614, name: "Bujumbura, Burundi" },
+                { lat: 39.1528, lng: 127.4436, name: "Wonsan, North Korea" },
+                { lat: 52.2833, lng: 76.9667, name: "Pavlodar, Kazakhstan" },
+                { lat: 41.7956, lng: 129.7758, name: "Chongjin, North Korea" },
+                { lat: 35.5784, lng: -5.3684, name: "Tétouan, Morocco" },
+                { lat: -5.1945, lng: -80.6328, name: "Piura, Peru" },
+                { lat: 31.8356, lng: 47.1448, name: "Amarah, Iraq" },
+                { lat: -25.5097, lng: -54.6111, name: "Ciudad del Este, Paraguay" },
+                { lat: 14.7894, lng: -16.9260, name: "Thiès, Senegal" },
+                { lat: 10.5909, lng: 14.3159, name: "Maroua, Cameroon" },
+                { lat: 39.6542, lng: 66.9597, name: "Samarkand, Uzbekistan" },
+                { lat: 20.8872, lng: -76.2631, name: "Holguín, Cuba" },
+                { lat: 49.9714, lng: 82.6059, name: "Oskemen, Kazakhstan" },
+                { lat: 40.7821, lng: 72.3442, name: "Andijon, Uzbekistan" },
+                { lat: 47.1667, lng: 27.6000, name: "Iași, Romania" },
+                { lat: 53.6884, lng: 23.8258, name: "Grodno, Belarus" },
+                { lat: 46.7667, lng: 23.6000, name: "Cluj-Napoca, Romania" },
+                { lat: 14.2117, lng: 121.1653, name: "Calamba, Philippines" },
+                { lat: 45.7537, lng: 21.2257, name: "Timișoara, Romania" },
+                { lat: 40.6828, lng: 46.3606, name: "Ganja, Azerbaijan" },
+                { lat: 49.8347, lng: 18.2820, name: "Ostrava, Czechia" },
+                { lat: 43.2167, lng: 27.9167, name: "Varna, Bulgaria" },
+                { lat: -13.5226, lng: -71.9673, name: "Cusco, Peru" },
+                { lat: -8.3791, lng: -74.5539, name: "Pucallpa, Peru" },
+                { lat: -23.6524, lng: -70.3954, name: "Antofagasta, Chile" },
+                { lat: -32.9295, lng: 151.7801, name: "Newcastle, Australia" },
+                { lat: 34.8504, lng: 5.7280, name: "Biskra, Algeria" },
+                { lat: 32.5556, lng: 35.8500, name: "Irbid, Jordan" },
+                { lat: 35.1928, lng: 128.0847, name: "Jinju, South Korea" },
+                { lat: 29.3100, lng: 30.8418, name: "Faiyum, Egypt" },
+                { lat: 44.3167, lng: 23.8000, name: "Craiova, Romania" },
+                { lat: 44.1807, lng: 28.6343, name: "Constanța, Romania" },
+                { lat: 36.7090, lng: 67.1109, name: "Mazar-i-Sharif, Afghanistan" },
+                { lat: 52.0975, lng: 23.6878, name: "Brest, Belarus" },
+                { lat: 8.5897, lng: -71.1561, name: "Mérida, Venezuela" }
             ];
         
             // Pick a random location from the list
@@ -1121,7 +1513,11 @@
                 { lat: -50.9423, lng: -73.4068, name: "Torres del Paine, Chile" },
                 { lat: -23.0229, lng: -67.7552, name: "ALMA Observatory, Chile" },
                 { lat: 5.9670, lng: -62.5362, name: "Angel Falls, Venezuela" },
-                { lat: -77.5300, lng: 167.1500, name: "Mount Erebus, Antarctica" }
+                { lat: -77.5300, lng: 167.1500, name: "Mount Erebus, Antarctica" },
+
+                // ---- Tibetan Buddhist monastic towns, Sichuan ----
+                { lat: 32.1356, lng: 100.4565, name: "Larung Gar Buddhist Academy, Sichuan, China" },
+                { lat: 30.9425, lng: 99.6074, name: "Yarchen Gar Monastery, Sichuan, China" }
             ];
         
             // Pick a random location from the list
@@ -1135,6 +1531,89 @@
             updateMiniMap();
             flashJumpDot(currentLat, currentLng);
             showPlaceName('Landmark', newLocation.name);
+        }
+
+        // ---- Hide Panel / auto-hide ----
+        // Auto-hide: the panel fades out after a few seconds without activity and comes back
+        // on any mouse movement, click, scroll, touch or key press.
+        const AUTO_HIDE_MS = 3000;
+        let autoHide = false;
+        let hideTimer = null;
+        let pointerOverPanel = false;
+
+        function setPanelVisible(visible) {
+            document.getElementById('controls').classList.toggle('hidden', !visible);
+        }
+        function setHandleVisible(visible) {
+            document.getElementById('show-panel').classList.toggle('visible', visible);
+        }
+
+        // Hide Panel button: hides until the ☰ handle is clicked (turns auto-hide off)
+        function hidePanel() {
+            if (autoHide) toggleAutoHide(true);
+            setPanelVisible(false);
+            setHandleVisible(true);
+        }
+        function showPanelManual() {
+            setHandleVisible(false);
+            setPanelVisible(true);
+        }
+
+        function toggleAutoHide(quiet = false) {
+            autoHide = !autoHide;
+            const btn = document.getElementById('auto-hide');
+            btn.textContent = autoHide ? '\u21bb ' + (AUTO_HIDE_MS / 1000) + 's' : '\u21bb';
+            btn.classList.toggle('on', autoHide);
+            btn.title = 'Auto-hide panel: ' + (autoHide ? 'on' : 'off');
+            clearTimeout(hideTimer);
+            setHandleVisible(false);
+            setPanelVisible(true);
+            if (autoHide) scheduleHide();
+            if (!quiet) showPlaceName('Auto-hide panel', autoHide ? 'On: hides after ' + (AUTO_HIDE_MS / 1000) + ' s without activity' : 'Off');
+        }
+
+        function scheduleHide() {
+            clearTimeout(hideTimer);
+            hideTimer = setTimeout(() => {
+                if (autoHide && !pointerOverPanel) setPanelVisible(false);
+            }, AUTO_HIDE_MS);
+        }
+
+        function onActivity() {
+            if (!autoHide) return;
+            setPanelVisible(true);
+            scheduleHide();
+        }
+        // Capture phase, so the map can't swallow the events before we see them
+        ['mousemove', 'mousedown', 'wheel', 'touchstart', 'keydown'].forEach(type =>
+            document.addEventListener(type, onActivity, { capture: true, passive: true }));
+
+        // ---- Auto buttons (circular arrow) ----
+        // Each press steps: 30 s → 1 min → 2 min → 5 min → 10 min → off → 30 s ...
+        const AUTO_STEPS = [30, 60, 120, 300, 600, 0];          // seconds; 0 = off
+        const autoState = {
+            city:     { step: AUTO_STEPS.length - 1, timer: null, run: () => cityJump(),       label: 'Auto city jump',      btn: 'auto-city' },
+            landmark: { step: AUTO_STEPS.length - 1, timer: null, run: () => landmarkJump(),   label: 'Auto landmark jump',  btn: 'auto-landmark' },
+            style:    { step: AUTO_STEPS.length - 1, timer: null, run: () => toggleMapStyle(), label: 'Auto map style',      btn: 'auto-style' }
+        };
+        const shortTime = sec => sec < 60 ? sec + 's' : (sec / 60) + 'm';
+        const longTime  = sec => sec < 60 ? sec + ' seconds' : (sec / 60) + (sec === 60 ? ' minute' : ' minutes');
+
+        function cycleAuto(key) {
+            const st = autoState[key];
+            st.step = (st.step + 1) % AUTO_STEPS.length;
+            const sec = AUTO_STEPS[st.step];
+            clearInterval(st.timer);
+            st.timer = sec ? setInterval(() => {
+                autoRunning = true;                 // marks labels from this action as "auto"
+                try { st.run(); } finally { autoRunning = false; }
+            }, sec * 1000) : null;
+
+            const btn = document.getElementById(st.btn);
+            btn.textContent = sec ? '\u21bb ' + shortTime(sec) : '\u21bb';
+            btn.classList.toggle('on', sec > 0);
+            btn.title = st.label + ': ' + (sec ? 'every ' + longTime(sec) : 'off');
+            showPlaceName(st.label, sec ? 'Every ' + longTime(sec) : 'Off');
         }
 
         // Small red dot at the exact jump coordinate, fading out over 0.3 s
@@ -1158,7 +1637,26 @@
         // Show the place name at the top centre, then fade it out
         const PLACE_LABEL_SECONDS = 10;
         let placeLabelTimeout;
+        // Labels from auto timers wait until the previous label has been readable for a few seconds,
+        // so two timers firing together don't hide each other. Button presses show immediately.
+        const MIN_LABEL_MS = 4000;
+        let labelShownAt = 0;
+        let autoRunning = false;          // true while an auto timer's action is running
+        let labelQueue = Promise.resolve();
+
         function showPlaceName(kind, name) {
+            if (autoRunning) {
+                labelQueue = labelQueue.then(() => new Promise(done => {
+                    const wait = Math.max(0, labelShownAt + MIN_LABEL_MS - Date.now());
+                    setTimeout(() => { putLabel(kind, name); done(); }, wait);
+                }));
+            } else {
+                putLabel(kind, name);
+            }
+        }
+
+        function putLabel(kind, name) {
+            labelShownAt = Date.now();
             document.getElementById('place-kind').textContent = kind;
             document.getElementById('place-name').textContent = name;
             const label = document.getElementById('place-label');
@@ -1207,16 +1705,42 @@
             clearInterval(zoomInterval);
         }
 
+        let miniStyle = 'osm';
+
         function initMiniMap() {
             window.miniMap = L.map('mini-map', {
                 center: [currentLat, currentLng],
                 zoom: 1,
                 zoomControl: false,
-                attributionControl: false
+                attributionControl: false,
+                // locked: no dragging, zooming or keyboard moves; it only follows the main map
+                dragging: false,
+                touchZoom: false,
+                scrollWheelZoom: false,
+                doubleClickZoom: false,
+                boxZoom: false,
+                keyboard: false,
+                tap: false
             });
 
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(miniMap);
-            
+            window.miniOsmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png');
+            window.miniEsriLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}');
+            miniOsmLayer.addTo(miniMap);
+
+            // Click the inset map to switch it between street map and Esri satellite.
+            // A drag attempt also ends in a "click", so ignore it if the mouse moved more than a few pixels.
+            let downAt = null;
+            miniMap.on('mousedown', e => { downAt = e.containerPoint; });
+            miniMap.on('click', e => {
+                if (downAt && downAt.distanceTo(e.containerPoint) > 5) return;
+                miniStyle = miniStyle === 'osm' ? 'esri' : 'osm';
+                miniMap.removeLayer(miniStyle === 'esri' ? miniOsmLayer : miniEsriLayer);
+                miniMap.addLayer(miniStyle === 'esri' ? miniEsriLayer : miniOsmLayer);
+                updateMinimapCredit();
+                showPlaceName('Inset map', miniStyle === 'esri' ? 'Esri World Imagery (satellite)' : 'OpenStreetMap (street map)');
+            });
+            updateMinimapCredit();
+
             window.miniMarker = L.circleMarker([currentLat, currentLng], {
                 color: 'red',
                 radius: 0.1,
