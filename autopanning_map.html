@@ -165,7 +165,10 @@
         <div id="speed-readout" title="Ground speed of the auto-pan">Speed: –</div>
         <button onclick="changeDirection()">Change Direction</button>
         <button onclick="toggleFullscreen()">Fullscreen</button>
-        <button onclick="randomJump()">Random Jump</button>
+        <div class="btn-row">
+            <button class="main-btn" onclick="randomJump()">Random Jump</button>
+            <button class="auto-btn" id="auto-random" onclick="cycleAuto('random')" title="Auto random jump: off">&#x21bb;</button>
+        </div>
         <div class="btn-row">
             <button class="main-btn" onclick="cityJump()">City Jump</button>
             <button class="auto-btn" id="auto-city" onclick="cycleAuto('city')" title="Auto city jump: off">&#x21bb;</button>
@@ -1592,6 +1595,7 @@
         // Each press steps: 30 s → 1 min → 2 min → 5 min → 10 min → off → 30 s ...
         const AUTO_STEPS = [30, 60, 120, 300, 600, 0];          // seconds; 0 = off
         const autoState = {
+            random:   { step: AUTO_STEPS.length - 1, timer: null, run: () => randomJump(),     label: 'Auto random jump',    btn: 'auto-random' },
             city:     { step: AUTO_STEPS.length - 1, timer: null, run: () => cityJump(),       label: 'Auto city jump',      btn: 'auto-city' },
             landmark: { step: AUTO_STEPS.length - 1, timer: null, run: () => landmarkJump(),   label: 'Auto landmark jump',  btn: 'auto-landmark' },
             style:    { step: AUTO_STEPS.length - 1, timer: null, run: () => toggleMapStyle(), label: 'Auto map style',      btn: 'auto-style' }
