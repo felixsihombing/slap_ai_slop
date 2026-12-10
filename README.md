@@ -1,4 +1,5 @@
 https://felixsihombing.github.io/slap_ai_slop/
+
 Felix Sihombing - Mulia Research Group (MRG) <a href="https://www.mrg.earth/" target="_blank" rel="noopener noreferrer">https://www.MRG.earth/</a>
 
 A collection of vibe-coded apps and games that might be slap or slop.
