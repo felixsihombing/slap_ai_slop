@@ -1,4 +1,4 @@
-Felix Sihombing - Mulia Research Group (MRG) https://www.mrg.earth/
+Felix Sihombing - Mulia Research Group (MRG) <a href="https://www.mrg.earth/" target="_blank" rel="noopener noreferrer">https://www.MRG.earth/</a>
 
 # Vibe-coded & AI-slop collection
 https://felixsihombing.github.io/slap_ai_slop/
