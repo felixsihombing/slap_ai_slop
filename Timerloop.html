@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
+<!-- saved from url=(0060)https://felixsihombing.github.io/slap_ai_slop/Timerloop.html -->
+<html lang="en" style="--panel-scale: 1;" class=" isslwjmen idc0_350"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Looped Timer</title>
 <style>
@@ -161,18 +161,18 @@
   body.alarm-flash { animation: bgPulse 1s ease-in-out 5; }
 </style>
 </head>
-<body>
+<body data-new-gr-c-s-check-loaded="14.1355.0" data-gr-ext-installed="">
 
   <div class="dial">
     <svg viewBox="0 0 200 200" aria-label="Timer dial">
       <!-- white base circle -->
-      <circle cx="100" cy="100" r="90" fill="#ffffff" />
+      <circle cx="100" cy="100" r="90" fill="#ffffff"></circle>
       <!-- red wedge, filled clockwise from 12 o'clock -->
-      <path id="wedge" d="" fill="#e53935" />
+      <path id="wedge" d="" fill="#e53935"></path>
       <!-- tick marks like a clock face -->
-      <g id="ticks" stroke="#1b1d22" stroke-linecap="round"></g>
+      <g id="ticks" stroke="#1b1d22" stroke-linecap="round"><line x1="100" y1="22" x2="100" y2="12" stroke-width="2.5" opacity="0.35"></line><line x1="141.5" y1="28.119891485891586" x2="144" y2="23.789764466969388" stroke-width="1.5" opacity="0.35"></line><line x1="171.8801085141084" y1="58.49999999999999" x2="176.21023553303058" y2="55.99999999999999" stroke-width="1.5" opacity="0.35"></line><line x1="178" y1="100" x2="188" y2="100" stroke-width="2.5" opacity="0.35"></line><line x1="171.88010851410843" y1="141.49999999999997" x2="176.2102355330306" y2="143.99999999999997" stroke-width="1.5" opacity="0.35"></line><line x1="141.5" y1="171.88010851410843" x2="144" y2="176.2102355330306" stroke-width="1.5" opacity="0.35"></line><line x1="100.00000000000001" y1="178" x2="100.00000000000001" y2="188" stroke-width="2.5" opacity="0.35"></line><line x1="58.50000000000002" y1="171.88010851410843" x2="56.00000000000002" y2="176.2102355330306" stroke-width="1.5" opacity="0.35"></line><line x1="28.119891485891614" y1="141.50000000000003" x2="23.789764466969416" y2="144.00000000000006" stroke-width="1.5" opacity="0.35"></line><line x1="22" y1="100.00000000000001" x2="12" y2="100.00000000000001" stroke-width="2.5" opacity="0.35"></line><line x1="28.1198914858916" y1="58.49999999999999" x2="23.7897644669694" y2="55.99999999999999" stroke-width="1.5" opacity="0.35"></line><line x1="58.499999999999964" y1="28.119891485891614" x2="55.99999999999996" y2="23.789764466969416" stroke-width="1.5" opacity="0.35"></line></g>
       <!-- thin outline -->
-      <circle cx="100" cy="100" r="90" fill="none" stroke="#d0d0d0" stroke-width="1.5" />
+      <circle cx="100" cy="100" r="90" fill="none" stroke="#d0d0d0" stroke-width="1.5"></circle>
     </svg>
     <div class="readout">
       <div class="readout-inner">
@@ -186,12 +186,12 @@
     </div>
   </div>
 
-  <a class="site-link" href="https://mrg.earth" target="_blank" rel="noopener">www.MRG.earth</a>
+  <a class="site-link" href="https://mrg.earth/" target="_blank" rel="noopener">www.MRG.earth</a>
   <div class="hide-hint" id="hideHint">Press H to show panels</div>
   <div class="panel hotkeys">
     <div class="hk-title">Hotkeys</div>
     <table class="hk-table">
-      <tr><td><kbd>3:00</kbd> <kbd>Enter</kbd></td><td>Set duration</td></tr>
+      <tbody><tr><td><kbd>3:00</kbd> <kbd>Enter</kbd></td><td>Set duration</td></tr>
       <tr><td><kbd>Space</kbd></td><td>Play / Pause</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Stop</td></tr>
       <tr><td><kbd>S</kbd></td><td>Change sound</td></tr>
@@ -199,9 +199,9 @@
       <tr><td><kbd>M</kbd></td><td>Mute / unmute</td></tr>
       <tr><td><kbd>P</kbd></td><td>Toggle pulse</td></tr>
       <tr><td><kbd>L</kbd></td><td>Toggle loop</td></tr>
-      <tr><td><kbd>+</kbd> <kbd>&minus;</kbd></td><td>Resize panels</td></tr>
+      <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>Resize panels</td></tr>
       <tr><td><kbd>H</kbd></td><td>Hide / show panels</td></tr>
-    </table>
+    </tbody></table>
     <div class="hk-status" id="hkStatus"></div>
   </div>
 
@@ -223,22 +223,22 @@
         <option value="alarmClock">Alarm clock</option>
         <option value="chime">Chime</option>
         <option value="schoolBell">School bell</option>
-        <option value="siren" selected>Siren</option>
+        <option value="siren" selected="">Siren</option>
         <option value="softPulse">Soft pulse</option>
       </select>
       <button id="mute" class="mute-btn" aria-pressed="false" title="Mute alarm (M)"><u class="hk">M</u>ute</button>
     </div>
     <div class="settings">
-      <input id="flash" type="checkbox" checked>
+      <input id="flash" type="checkbox" checked="">
       <label for="flash"><u class="hk">P</u>ulse red on alarm</label>
     </div>
     <div class="panel-footer">
       <div class="settings">
-        <input id="loop" type="checkbox" checked>
+        <input id="loop" type="checkbox" checked="">
         <label for="loop"><u class="hk">L</u>oop</label>
       </div>
       <div class="size-btns">
-        <button id="panelSmaller" title="Smaller panel" aria-label="Make panel smaller">&minus;</button>
+        <button id="panelSmaller" title="Smaller panel" aria-label="Make panel smaller">−</button>
         <button id="panelBigger" title="Bigger panel" aria-label="Make panel bigger">+</button>
       </div>
     </div>
@@ -847,5 +847,26 @@
 
   render(0);
 </script>
-</body>
-</html>
+
+
+</body><grammarly-desktop-integration data-grammarly-shadow-root="true" style="visibility: visible !important;"><template shadowrootmode="open"><style>
+      div.grammarly-desktop-integration {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+        -moz-user-select: none;
+        -webkit-user-select: none;
+        -ms-user-select:none;
+        user-select:none;
+      }
+
+      div.grammarly-desktop-integration:before {
+        content: attr(data-content);
+      }
+    </style><div aria-label="grammarly-integration" role="group" tabindex="-1" class="grammarly-desktop-integration" data-content="{&quot;mode&quot;:&quot;full&quot;,&quot;isActive&quot;:true,&quot;isUserDisabled&quot;:false}"></div></template></grammarly-desktop-integration></html>
