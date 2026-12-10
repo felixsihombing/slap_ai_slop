@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- saved from url=(0060)https://felixsihombing.github.io/slap_ai_slop/Timerloop.html -->
-<html lang="en" style="--panel-scale: 1;" class=" isslwjmen idc0_350"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-
+<html lang="en">
+<head>
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Looped Timer</title>
 <style>
@@ -87,7 +87,14 @@
   }
   .hk-status { min-height: 16px; font-size: 11px; color: #8d9099; }
   .hk-status.typing { color: #ff6f60; font-weight: 600; }
-  body.panels-hidden .panel { display: none; }
+  /* Hide mode: panels fade out; a click brings them back until 3 s without activity */
+  .panel { transition: opacity 0.3s; }
+  body.panels-hidden:not(.panels-peek) .panel { opacity: 0; pointer-events: none; }
+  /* Hide toggle, left of the − button; red while hide mode is on */
+  .size-btns button.hide-btn {
+    width: 44px; font-size: 11px; font-weight: 600;
+  }
+  .size-btns button.hide-btn.on { background: #e53935; }
   .hide-hint {
     position: fixed; top: 12px; left: 12px; z-index: 10;
     font-size: 11px; color: #8d9099;
@@ -119,12 +126,16 @@
     border: none; border-radius: 999px;
     cursor: pointer;
   }
-  #playPause { background: #e53935; color: #fff; min-width: 58px; }
-  #stop { background: #3a3d45; color: #fff; }
+  /* Fixed widths (each fits its widest label), so the panel never changes size */
+  .panel button { white-space: nowrap; text-align: center; flex: none; }
+  #playPause { background: #e53935; color: #fff; width: 100px; }   /* "Pause (space)" */
+  #stop { background: #3a3d45; color: #fff; width: 80px; }
+  #testSound { width: 92px; }
   #testSound { background: transparent; color: #f2f2f2; border: 1px solid #4a4d55; }
   /* While the alarm sound is playing, the Test button turns red (press again to stop) */
   #testSound.playing { background: #e53935; border-color: #e53935; }
   .mute-btn {
+    width: 62px;                                                      /* "Muted" */
     padding: 3px 10px; border-radius: 6px;
     background: #3a3d45; color: #fff; border: 1px solid #4a4d55;
   }
@@ -142,6 +153,20 @@
     background: #262930; color: #fff; text-align: center;
   }
   .settings input:disabled { opacity: 0.5; }
+  /* ▲▼ buttons beside the minute and second boxes (hold to repeat) */
+  .stepper { display: inline-flex; flex-direction: column; gap: 1px; margin-left: -2px; }
+  .panel .step-btn {
+    width: 16px; height: 11px; padding: 0;
+    font-size: 7px; line-height: 11px; font-weight: 400;
+    border-radius: 3px; background: #3a3d45; color: #fff;
+  }
+  .panel .step-btn:hover:not(:disabled) { background: #4a4d55; }
+  .panel .step-btn:disabled { opacity: 0.35; cursor: default; }
+  .panel .step-btn:active { transform: none; }
+  /* hide the browser's own tiny spinners so there's only one set of arrows */
+  .settings input[type="number"] { -moz-appearance: textfield; }
+  .settings input[type="number"]::-webkit-inner-spin-button,
+  .settings input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   .settings select {
     padding: 3px 4px; font: inherit; font-size: 12px;
     border-radius: 6px; border: 1px solid #4a4d55;
@@ -161,18 +186,18 @@
   body.alarm-flash { animation: bgPulse 1s ease-in-out 5; }
 </style>
 </head>
-<body data-new-gr-c-s-check-loaded="14.1355.0" data-gr-ext-installed="">
+<body>
 
   <div class="dial">
     <svg viewBox="0 0 200 200" aria-label="Timer dial">
       <!-- white base circle -->
-      <circle cx="100" cy="100" r="90" fill="#ffffff"></circle>
+      <circle cx="100" cy="100" r="90" fill="#ffffff" />
       <!-- red wedge, filled clockwise from 12 o'clock -->
-      <path id="wedge" d="" fill="#e53935"></path>
+      <path id="wedge" d="" fill="#e53935" />
       <!-- tick marks like a clock face -->
-      <g id="ticks" stroke="#1b1d22" stroke-linecap="round"><line x1="100" y1="22" x2="100" y2="12" stroke-width="2.5" opacity="0.35"></line><line x1="141.5" y1="28.119891485891586" x2="144" y2="23.789764466969388" stroke-width="1.5" opacity="0.35"></line><line x1="171.8801085141084" y1="58.49999999999999" x2="176.21023553303058" y2="55.99999999999999" stroke-width="1.5" opacity="0.35"></line><line x1="178" y1="100" x2="188" y2="100" stroke-width="2.5" opacity="0.35"></line><line x1="171.88010851410843" y1="141.49999999999997" x2="176.2102355330306" y2="143.99999999999997" stroke-width="1.5" opacity="0.35"></line><line x1="141.5" y1="171.88010851410843" x2="144" y2="176.2102355330306" stroke-width="1.5" opacity="0.35"></line><line x1="100.00000000000001" y1="178" x2="100.00000000000001" y2="188" stroke-width="2.5" opacity="0.35"></line><line x1="58.50000000000002" y1="171.88010851410843" x2="56.00000000000002" y2="176.2102355330306" stroke-width="1.5" opacity="0.35"></line><line x1="28.119891485891614" y1="141.50000000000003" x2="23.789764466969416" y2="144.00000000000006" stroke-width="1.5" opacity="0.35"></line><line x1="22" y1="100.00000000000001" x2="12" y2="100.00000000000001" stroke-width="2.5" opacity="0.35"></line><line x1="28.1198914858916" y1="58.49999999999999" x2="23.7897644669694" y2="55.99999999999999" stroke-width="1.5" opacity="0.35"></line><line x1="58.499999999999964" y1="28.119891485891614" x2="55.99999999999996" y2="23.789764466969416" stroke-width="1.5" opacity="0.35"></line></g>
+      <g id="ticks" stroke="#1b1d22" stroke-linecap="round"></g>
       <!-- thin outline -->
-      <circle cx="100" cy="100" r="90" fill="none" stroke="#d0d0d0" stroke-width="1.5"></circle>
+      <circle cx="100" cy="100" r="90" fill="none" stroke="#d0d0d0" stroke-width="1.5" />
     </svg>
     <div class="readout">
       <div class="readout-inner">
@@ -186,12 +211,12 @@
     </div>
   </div>
 
-  <a class="site-link" href="https://mrg.earth/" target="_blank" rel="noopener">www.MRG.earth</a>
-  <div class="hide-hint" id="hideHint">Press H to show panels</div>
+  <a class="site-link" href="https://mrg.earth" target="_blank" rel="noopener">www.MRG.earth</a>
+  <div class="hide-hint" id="hideHint">Hide mode: click to show panels · H to turn off</div>
   <div class="panel hotkeys">
     <div class="hk-title">Hotkeys</div>
     <table class="hk-table">
-      <tbody><tr><td><kbd>3:00</kbd> <kbd>Enter</kbd></td><td>Set duration</td></tr>
+      <tr><td><kbd>3:00</kbd> <kbd>Enter</kbd></td><td>Set duration</td></tr>
       <tr><td><kbd>Space</kbd></td><td>Play / Pause</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Stop</td></tr>
       <tr><td><kbd>S</kbd></td><td>Change sound</td></tr>
@@ -199,9 +224,9 @@
       <tr><td><kbd>M</kbd></td><td>Mute / unmute</td></tr>
       <tr><td><kbd>P</kbd></td><td>Toggle pulse</td></tr>
       <tr><td><kbd>L</kbd></td><td>Toggle loop</td></tr>
-      <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>Resize panels</td></tr>
-      <tr><td><kbd>H</kbd></td><td>Hide / show panels</td></tr>
-    </tbody></table>
+      <tr><td><kbd>+</kbd> <kbd>&minus;</kbd></td><td>Resize panels</td></tr>
+      <tr><td><kbd>H</kbd></td><td>Hide mode on / off</td></tr>
+    </table>
     <div class="hk-status" id="hkStatus"></div>
   </div>
 
@@ -213,8 +238,16 @@
     </div>
     <div class="settings">
       <label for="min">Duration</label>
-      <input id="min" type="number" min="0" max="999" value="3"> min
-      <input id="sec" type="number" min="0" max="59" value="0"> sec
+      <input id="min" type="number" min="0" max="999" value="3">
+      <span class="stepper">
+        <button class="step-btn" data-field="min" data-dir="1" title="1 minute more" aria-label="Increase minutes">&#9650;</button>
+        <button class="step-btn" data-field="min" data-dir="-1" title="1 minute less" aria-label="Decrease minutes">&#9660;</button>
+      </span> min
+      <input id="sec" type="number" min="0" max="59" value="0">
+      <span class="stepper">
+        <button class="step-btn" data-field="sec" data-dir="1" title="1 second more" aria-label="Increase seconds">&#9650;</button>
+        <button class="step-btn" data-field="sec" data-dir="-1" title="1 second less" aria-label="Decrease seconds">&#9660;</button>
+      </span> sec
     </div>
     <div class="settings">
       <label for="sound"><u class="hk">S</u>ound</label>
@@ -223,22 +256,23 @@
         <option value="alarmClock">Alarm clock</option>
         <option value="chime">Chime</option>
         <option value="schoolBell">School bell</option>
-        <option value="siren" selected="">Siren</option>
+        <option value="siren" selected>Siren</option>
         <option value="softPulse">Soft pulse</option>
       </select>
       <button id="mute" class="mute-btn" aria-pressed="false" title="Mute alarm (M)"><u class="hk">M</u>ute</button>
     </div>
     <div class="settings">
-      <input id="flash" type="checkbox" checked="">
+      <input id="flash" type="checkbox" checked>
       <label for="flash"><u class="hk">P</u>ulse red on alarm</label>
     </div>
     <div class="panel-footer">
       <div class="settings">
-        <input id="loop" type="checkbox" checked="">
+        <input id="loop" type="checkbox" checked>
         <label for="loop"><u class="hk">L</u>oop</label>
       </div>
       <div class="size-btns">
-        <button id="panelSmaller" title="Smaller panel" aria-label="Make panel smaller">−</button>
+        <button id="hideBtn" class="hide-btn" title="Hide mode (H): panels hide; click anywhere to show them for a moment" aria-pressed="false"><u class="hk">H</u>ide</button>
+        <button id="panelSmaller" title="Smaller panel" aria-label="Make panel smaller">&minus;</button>
         <button id="panelBigger" title="Bigger panel" aria-label="Make panel bigger">+</button>
       </div>
     </div>
@@ -588,6 +622,8 @@
   }
 
   function setInputsEnabled(on) {
+    // the ▲▼ buttons follow the boxes: usable whenever the boxes are
+    document.querySelectorAll('.step-btn').forEach(b => { b.disabled = !on; });
     inMin.disabled = !on;
     inSec.disabled = !on;
   }
@@ -599,6 +635,39 @@
   [inMin, inSec].forEach(el => el.addEventListener('input', () => {
     if (!running && elapsedBefore === 0) { durationMs = readDuration(); render(0); }
   }));
+
+  // ---------- ▲▼ buttons for minutes and seconds ----------
+  // Seconds carry over: ▲ at 59 s goes to 0 s and adds a minute; ▼ at 0 s goes to 59 s
+  // and takes a minute away. The total never drops below 1 second.
+  function stepDuration(field, dir) {
+    let total = (parseInt(inMin.value, 10) || 0) * 60 + (parseInt(inSec.value, 10) || 0);
+    let step = field === 'min' ? 60 : 1;
+    // Minute ▼ once a whole minute can't be taken off (e.g. 0:30, or 1:00 which would hit 0:00):
+    // count down one second at a time, exactly like the seconds ▼
+    if (field === 'min' && dir < 0 && total - 60 < 1) step = 1;
+    total += dir * step;
+    total = Math.max(1, Math.min(999 * 60 + 59, total));
+    inMin.value = Math.floor(total / 60);
+    inSec.value = total % 60;
+    inMin.dispatchEvent(new Event('input'));         // same path as typing in the box
+  }
+
+  // Click = one step; hold = keeps stepping (starts after 0.4 s, then 12 steps a second)
+  document.querySelectorAll('.step-btn').forEach(btn => {
+    let delay = null, repeat = null;
+    const stopRepeat = () => { clearTimeout(delay); clearInterval(repeat); };
+    btn.addEventListener('mousedown', e => {
+      if (btn.disabled || e.button !== 0) return;
+      e.preventDefault();                              // keep focus where it was
+      stepDuration(btn.dataset.field, +btn.dataset.dir);
+      delay = setTimeout(() => {
+        repeat = setInterval(() => stepDuration(btn.dataset.field, +btn.dataset.dir), 80);
+      }, 400);
+    });
+    ['mouseup', 'mouseleave', 'blur'].forEach(t => btn.addEventListener(t, stopRepeat));
+    // keyboard users who Tab onto a ▲▼ button can press Enter/Space for a single step
+    btn.addEventListener('click', e => { if (e.detail === 0) stepDuration(btn.dataset.field, +btn.dataset.dir); });
+  });
 
   // ---------- Hotkeys ----------
   const hkStatus = document.getElementById('hkStatus');
@@ -833,40 +902,50 @@
   btnSmaller.addEventListener('click', () => changePanelScale(-1));
   btnBigger.addEventListener('click', () => changePanelScale(+1));
 
-  // H: hide/show both panels. When hiding, a faint hint shows for 2 s
-  // so the user knows how to bring them back.
+  // ---------- Hide mode (H or the Hide button) ----------
+  // On: both panels fade out. Clicking anywhere shows them again for a moment; they stay while
+  // you keep clicking, moving the mouse or pressing keys, and hide after 3 s without any of that.
+  // Hide mode only ends when the Hide button (or H) is pressed again.
+  const PEEK_MS = 3000;
   const hideHint = document.getElementById('hideHint');
-  let hintTimer = null;
-  function togglePanels() {
-    const hidden = document.body.classList.toggle('panels-hidden');
-    clearTimeout(hintTimer);
-    hideHint.classList.toggle('show', hidden);
-    if (hidden) hintTimer = setTimeout(() => hideHint.classList.remove('show'), 2000);
+  const hideBtn = document.getElementById('hideBtn');
+  let hideMode = false;
+  let peekTimer = null, hintTimer = null;
+
+  function setPeek(on) {
+    document.body.classList.toggle('panels-peek', on);
+    clearTimeout(peekTimer);
+    if (on) peekTimer = setTimeout(() => setPeek(false), PEEK_MS);
   }
+
+  function togglePanels() {
+    hideMode = !hideMode;
+    document.body.classList.toggle('panels-hidden', hideMode);
+    hideBtn.classList.toggle('on', hideMode);
+    hideBtn.setAttribute('aria-pressed', hideMode);
+    setPeek(false);
+    clearTimeout(hintTimer);
+    hideHint.classList.toggle('show', hideMode);       // short reminder of how it works
+    if (hideMode) hintTimer = setTimeout(() => hideHint.classList.remove('show'), 2500);
+    showStatus(hideMode ? 'Hide mode on' : 'Hide mode off');
+  }
+  hideBtn.addEventListener('click', togglePanels);
+
+  // A click (or tap) shows the panels; while they're showing, any activity keeps them up
+  function onPointerDown() {
+    if (hideMode) setPeek(true);
+  }
+  function onActivity() {
+    if (hideMode && document.body.classList.contains('panels-peek')) setPeek(true);
+  }
+  document.addEventListener('mousedown', onPointerDown, true);
+  document.addEventListener('touchstart', onPointerDown, { capture: true, passive: true });
+  ['mousemove', 'wheel', 'keydown'].forEach(t =>
+    document.addEventListener(t, onActivity, { capture: true, passive: true }));
+
   applyPanelScale();
 
   render(0);
 </script>
-
-
-</body><grammarly-desktop-integration data-grammarly-shadow-root="true" style="visibility: visible !important;"><template shadowrootmode="open"><style>
-      div.grammarly-desktop-integration {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border: 0;
-        -moz-user-select: none;
-        -webkit-user-select: none;
-        -ms-user-select:none;
-        user-select:none;
-      }
-
-      div.grammarly-desktop-integration:before {
-        content: attr(data-content);
-      }
-    </style><div aria-label="grammarly-integration" role="group" tabindex="-1" class="grammarly-desktop-integration" data-content="{&quot;mode&quot;:&quot;full&quot;,&quot;isActive&quot;:true,&quot;isUserDisabled&quot;:false}"></div></template></grammarly-desktop-integration></html>
+</body>
+</html>
