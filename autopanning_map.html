@@ -66,6 +66,20 @@
             padding: 4px 2px;
             font-variant-numeric: tabular-nums;
         }
+        /* Link styled like the other buttons */
+        .mrg-btn {
+            display: block;
+            padding: 4px 6px;
+            font-size: 10px;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            text-align: center;
+            text-decoration: none;
+            color: white;
+            background: #1f4e79;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .mrg-btn:hover { background: #2b6aa3; }
         .auto-btn.on {
             background: #2b7de9;       /* blue while an auto timer is running */
             color: white;
@@ -166,19 +180,20 @@
         <button onclick="changeDirection()">Change Direction</button>
         <button onclick="toggleFullscreen()">Fullscreen</button>
         <div class="btn-row">
-            <button class="main-btn" onclick="randomJump()">Random Jump</button>
+            <button class="main-btn" onclick="manualJump(randomJump)">Random Jump</button>
             <button class="auto-btn" id="auto-random" onclick="cycleAuto('random')" title="Auto random jump: off">&#x21bb;</button>
         </div>
         <div class="btn-row">
-            <button class="main-btn" onclick="cityJump()">City Jump</button>
+            <button class="main-btn" onclick="manualJump(cityJump)">City Jump</button>
             <button class="auto-btn" id="auto-city" onclick="cycleAuto('city')" title="Auto city jump: off">&#x21bb;</button>
         </div>
         <div class="btn-row">
-            <button class="main-btn" onclick="landmarkJump()">Landmark Jump</button>
+            <button class="main-btn" onclick="manualJump(landmarkJump)">Landmark Jump</button>
             <button class="auto-btn" id="auto-landmark" onclick="cycleAuto('landmark')" title="Auto landmark jump: off">&#x21bb;</button>
         </div>
         <button onmousedown="startZooming(true)" onmouseup="stopZooming()" onmouseleave="stopZooming()" onclick="zoomIn()">Zoom In</button>
         <button onmousedown="startZooming(false)" onmouseup="stopZooming()" onmouseleave="stopZooming()" onclick="zoomOut()">Zoom Out</button>
+        <a class="mrg-btn" href="https://mrg.earth" target="_blank" rel="noopener" onclick="leaveForMRG()">www.MRG.earth</a>
     </div>
     
     <div id="place-label" aria-live="polite">
@@ -1629,10 +1644,45 @@
             const due = JUMP_KEYS
                 .map(k => autoState[k])
                 .filter(st => { const sec = st.steps[st.step]; return sec > 0 && elapsed % sec === 0; });
+            if (deferredJump) due.push(deferredJump);       // a held-back jump competes too
             if (!due.length) return;
             due.sort((a, b) => b.steps[b.step] - a.steps[a.step]     // longest interval first
                             || (a.lastRun || 0) - (b.lastRun || 0));         // tie: whoever ran longest ago
-            runAuto(due[0]);
+            jumpWhenAllowed(due[0]);
+        }
+
+        // ---- At least 15 s between jumps after a manual jump ----
+        // If a jump button was pressed (or a held-back jump just ran) less than 15 s ago, the due auto
+        // jump is held back until the 15 s are up instead of being skipped. Only one jump is ever
+        // held back: if another becomes due meanwhile, the rarer one (longer interval) wins.
+        const MIN_JUMP_GAP_MS = 15000;
+        let lastJumpAt = 0;
+        let deferredJump = null, deferredTimer = null;
+
+        function jumpWhenAllowed(st) {
+            const wait = lastJumpAt + MIN_JUMP_GAP_MS - Date.now();
+            clearTimeout(deferredTimer);
+            if (wait <= 0) {
+                deferredJump = null;
+                runAuto(st);
+                lastJumpAt = Date.now();
+                return;
+            }
+            deferredJump = st;
+            deferredTimer = setTimeout(() => {
+                const next = deferredJump;
+                deferredJump = null;
+                if (next && next.steps[next.step] > 0) {     // still switched on?
+                    runAuto(next);
+                    lastJumpAt = Date.now();
+                }
+            }, wait);
+        }
+
+        // Jump buttons pressed by hand start the 15 s gap
+        function manualJump(jumpFn) {
+            jumpFn();
+            lastJumpAt = Date.now();
         }
 
         // Start the clock when the first jump timer is switched on; stop and reset it when all are off
@@ -1644,6 +1694,8 @@
             } else if (!anyOn && jumpClock) {
                 clearInterval(jumpClock);
                 jumpClock = null;
+                clearTimeout(deferredTimer);
+                deferredJump = null;
             }
         }
 
@@ -1659,11 +1711,34 @@
                 st.timer = sec ? setInterval(() => runAuto(st), sec * 1000) : null;
             }
 
+            refreshAutoButton(st);
+            showPlaceName(st.label, sec ? 'Every ' + longTime(sec) : 'Off');
+        }
+
+        function refreshAutoButton(st) {
+            const sec = st.steps[st.step];
             const btn = document.getElementById(st.btn);
             btn.textContent = sec ? '\u21bb ' + shortTime(sec) : '\u21bb';
             btn.classList.toggle('on', sec > 0);
             btn.title = st.label + ': ' + (sec ? 'every ' + longTime(sec) : 'off');
-            showPlaceName(st.label, sec ? 'Every ' + longTime(sec) : 'Off');
+        }
+
+        // Turn off every auto jump and the map style cycle
+        function stopAllAuto() {
+            for (const st of Object.values(autoState)) {
+                st.step = st.steps.length - 1;          // the "off" step
+                clearInterval(st.timer);
+                st.timer = null;
+                refreshAutoButton(st);
+            }
+            syncJumpClock();                            // stops the shared jump clock too
+        }
+
+        // MRG.earth button: the link opens in a new tab/window; here we pause and stop all auto cycles
+        function leaveForMRG() {
+            togglePanning(false);
+            stopAllAuto();
+            showPlaceName('Paused', 'Auto jumps and map style cycle stopped');
         }
 
         // Small red dot at the exact jump coordinate, fading out over 0.3 s
@@ -1806,7 +1881,7 @@
             clearInterval(zoomInterval);
         }
 
-        let miniStyle = 'osm';
+        let miniStyle = 'esri';                 // inset starts on Esri satellite; click to switch
 
         function initMiniMap() {
             window.miniMap = L.map('mini-map', {
@@ -1826,7 +1901,7 @@
 
             window.miniOsmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png');
             window.miniEsriLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}');
-            miniOsmLayer.addTo(miniMap);
+            miniEsriLayer.addTo(miniMap);
 
             // Click the inset map to switch it between street map and Esri satellite.
             // A drag attempt also ends in a "click", so ignore it if the mouse moved more than a few pixels.
